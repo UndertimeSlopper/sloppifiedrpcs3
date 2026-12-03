@@ -410,7 +410,15 @@ VKGSRender::VKGSRender(rsx::context* ctx, rsx::display_output* output) noexcept 
 	g_fxo->need<rsx::dma_manager>();
 	g_fxo->need<vk::driver_manager_thread>();
 
-	if (!m_instance.create("RPCS3"))
+	// NVIDIA DLSS (DESIGN.md D26): Streamline has to be initialized before the instance exists
+	{
+		vk::streamline_runtime::options sl_options{};
+		sl_options.super_resolution = g_cfg.video.output_scaling == output_scaling_mode::dlss;
+		sl_options.frame_generation = g_cfg.video.vk.dlss.frame_generation != dlss_frame_generation::off;
+		m_streamline = vk::streamline_runtime::create(sl_options);
+	}
+
+	if (!m_instance.create("RPCS3", false, m_streamline.get()))
 	{
 		rsx_log.fatal("Could not find a Vulkan compatible GPU driver. Your GPU(s) may not support Vulkan, or you need to install the Vulkan runtime and drivers");
 		m_device = VK_NULL_HANDLE;
@@ -456,6 +464,12 @@ VKGSRender::VKGSRender(rsx::context* ctx, rsx::display_output* output) noexcept 
 	}
 
 	ensure(selected_gpu != gpus.end());
+
+	if (m_streamline)
+	{
+		m_streamline->select_adapter(*selected_gpu);
+	}
+
 	m_swapchain.reset(m_instance.create_swapchain(display, *selected_gpu));
 
 	if (!m_swapchain)

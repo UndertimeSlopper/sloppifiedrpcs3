@@ -75,6 +75,9 @@
     <ClCompile Include="Emu\RSX\VK\upscalers\fsr1\fsr_pass.cpp">
       <Filter>upscalers\fsr1</Filter>
     </ClCompile>
+    <ClCompile Include="Emu\RSX\VK\streamline\vk_streamline.cpp">
+      <Filter>streamline</Filter>
+    </ClCompile>
     <ClCompile Include="Emu\RSX\VK\VKCommonPipelineLayout.cpp" />
     <ClCompile Include="Emu\RSX\VK\vkutils\instance.cpp">
       <Filter>vkutils</Filter>
@@ -165,6 +168,9 @@
     <ClInclude Include="Emu\RSX\VK\vkutils\creation_hooks.h">
       <Filter>vkutils</Filter>
     </ClInclude>
+    <ClInclude Include="Emu\RSX\VK\streamline\vk_streamline.h">
+      <Filter>streamline</Filter>
+    </ClInclude>
     <ClInclude Include="Emu\RSX\VK\vkutils\descriptors.h">
       <Filter>vkutils</Filter>
     </ClInclude>
@@ -233,6 +239,9 @@
     </Filter>
     <Filter Include="upscalers\fsr1">
       <UniqueIdentifier>{8387b0fc-178f-4c9c-9cf2-03df99ce4df2}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="streamline">
+      <UniqueIdentifier>{3b8e6d21-9f4a-4c57-b2e0-71d5a9c4e6f3}</UniqueIdentifier>
     </Filter>
   </ItemGroup>
 </Project>

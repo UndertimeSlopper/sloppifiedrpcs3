@@ -350,15 +350,14 @@ namespace nvidia_sl
 					continue;
 				}
 
+				// Streamline's Vulkan path goes by the physical device and ignores the LUID when one is given;
+				// the LUID is passed as well for builds that look at it first
 				sl::AdapterInfo info{};
+				info.vkPhysicalDevice = pd;
 				if (id.deviceLUIDValid)
 				{
 					info.deviceLUID = id.deviceLUID;
 					info.deviceLUIDSizeInBytes = VK_LUID_SIZE;
-				}
-				else
-				{
-					info.vkPhysicalDevice = pd;
 				}
 
 				a.super_resolution = to_support(lib->api().is_feature_supported(sl::kFeatureDLSS, info));

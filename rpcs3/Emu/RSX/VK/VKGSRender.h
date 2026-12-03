@@ -1,6 +1,7 @@
 #pragma once
 
 #include "upscalers/upscaling.h"
+#include "streamline/vk_streamline.h"
 
 #include "vkutils/descriptors.h"
 #include "vkutils/data_heap.h"
@@ -101,6 +102,10 @@ public:
 
 private:
 	std::unique_ptr<vk::program_cache> m_prog_buffer;
+
+	// NVIDIA Streamline, when DLSS is wanted and available. Declared before the instance and the swapchain,
+	// which keep pointers to it, so it is destroyed after them.
+	std::unique_ptr<vk::streamline_runtime> m_streamline;
 
 	std::unique_ptr<vk::swapchain_base> m_swapchain;
 	vk::instance m_instance;

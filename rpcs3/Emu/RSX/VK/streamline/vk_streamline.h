@@ -1,0 +1,53 @@
+#pragma once
+
+#include "../vkutils/creation_hooks.h"
+
+#include <memory>
+
+namespace vk
+{
+	class physical_device;
+
+	// NVIDIA Streamline inside the Vulkan renderer (DESIGN.md D26). Implements the creation hooks: adds what
+	// the features need to the instance and device, hands the device to Streamline, and routes the WSI entry
+	// points through Streamline while frame generation is active. Any failure turns Streamline off for the
+	// session and the renderer continues without it.
+	class streamline_runtime final : public creation_hooks
+	{
+	public:
+		struct options
+		{
+			bool super_resolution = false;
+			bool frame_generation = false;
+		};
+
+		// Null when nothing is wanted, the build has no Streamline support, or loading fails (logged).
+		static std::unique_ptr<streamline_runtime> create(const options& opts);
+
+		~streamline_runtime() override;
+
+		streamline_runtime(const streamline_runtime&) = delete;
+		streamline_runtime& operator=(const streamline_runtime&) = delete;
+
+		// After enumeration, before the device is created: asks Streamline about the selected GPU.
+		void select_adapter(const physical_device& gpu);
+
+		// Valid once the device exists
+		bool super_resolution_active() const;
+		bool frame_generation_active() const;
+
+		void extend_instance(VkInstanceCreateInfo& info, std::vector<const char*>& extensions) override;
+		void extend_device(VkPhysicalDevice gpu, VkDeviceCreateInfo& info, std::vector<const char*>& extensions, std::vector<VkDeviceQueueCreateInfo>& queues) override;
+		void on_device_created(VkInstance instance, VkPhysicalDevice gpu, VkDevice device) override;
+		void on_device_destroy(VkDevice device) override;
+		PFN_vkVoidFunction get_instance_proc(VkInstance instance, const char* name) override;
+		PFN_vkVoidFunction get_device_proc(VkDevice device, const char* name) override;
+
+		struct impl;
+
+	private:
+		explicit streamline_runtime(std::unique_ptr<impl> m);
+
+		std::unique_ptr<impl> m;
+	};
+}

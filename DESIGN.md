@@ -207,8 +207,8 @@ opening the settings dialog does not wait on hashing about 150 MB.
 The probe (D14) is `rpcs3 --nvidia-probe`, handled in `run_rpcs3()` before the single-instance lock so it works
 while RPCS3 is open. It verifies and loads the components exactly as the renderer does (`library::load`), so a
 tampered file fails here too. Then it creates a bare Vulkan 1.1 instance through the system `vulkan-1.dll`,
-enumerates every adapter and calls `slIsFeatureSupported` for DLSS and DLSS-G with each adapter's LUID
-(`VkPhysicalDeviceIDProperties`), falling back to the `VkPhysicalDevice` handle when no LUID is reported. Driver
+enumerates every adapter and calls `slIsFeatureSupported` for DLSS and DLSS-G with each adapter's
+`VkPhysicalDevice` (for Vulkan Streamline goes by the handle and ignores the LUID, which is passed too). Driver
 requirements come from `slGetFeatureRequirements`. The report is plain tab-separated text on stdout, framed by a
 magic line, the SDK version and an `end` line; anything else is a failed probe. A crash in the child ends it
 quietly (no Windows error box, no RPCS3 fatal error dialog), and the parent kills it after 30 seconds.
@@ -225,6 +225,44 @@ the probe cannot read it. Until the renderer has measured it, the limit comes fr
 device IDs from `0x2B00` (Blackwell, GeForce RTX 50) get 6x, older supported GPUs 2x. When the renderer reads the
 real value it records it for that adapter and driver version (`record_frame_generation_limit`); a new probe keeps
 measured values unless the driver changed. A wrong guess is clamped at runtime to what DLSS-G reports.
+
+### D26. Streamline in the Vulkan renderer: creation hooks
+`vkutils` gets a small interface, `vk::creation_hooks` (`vkutils/creation_hooks.h`), that an instance takes as an
+optional argument and passes to its physical devices. With no hooks, which is every instance except the
+renderer's when DLSS is wanted, nothing changes. The Streamline side (`VK/streamline/vk_streamline.cpp`)
+implements it, so no Streamline type appears in `vkutils` or in `VKGSRender.h`. Sequence:
+
+1. `VKGSRender` loads Streamline (`library::load`, `slInit`) when Output Scaling is DLSS or Frame Generation is
+   not Off. Loading failures are logged and the renderer continues without it.
+2. Instance: the instance extensions of all wanted features are added if the loader has them all, otherwise
+   Streamline is turned off. If a feature asks for Vulkan 1.3 features, `apiVersion` is raised to 1.3 when the
+   loader supports it.
+3. After enumeration the selected GPU is checked with `slIsFeatureSupported`; frame generation also needs
+   Reflex and PCL to be supported.
+4. Device: extensions, Vulkan 1.2 and 1.3 features and queues from `slGetFeatureRequirements` are checked
+   against the GPU first, then added. 1.2 bits are merged into the renderer's own `VkPhysicalDeviceVulkan12Features`;
+   1.3 bits go into a new `VkPhysicalDeviceVulkan13Features`, which absorbs the renderer's synchronization2
+   structure (any other promoted structure in the chain turns Streamline off rather than build an invalid
+   chain). Extra queues come after the renderer's in the graphics family, an async compute family if one has
+   room, and the optical flow family. If frame generation's needs cannot be met it is dropped and Super
+   Resolution is tried alone.
+5. `slSetVulkanInfo` right after `vkCreateDevice`, with the queue families and first indices.
+6. Only with frame generation active, the WSI swapchain takes `vkCreateSwapchainKHR`, `vkDestroySwapchainKHR`,
+   `vkGetSwapchainImagesKHR`, `vkAcquireNextImageKHR`, `vkQueuePresentKHR` and `vkDeviceWaitIdle` from Streamline's
+   `vkGetDeviceProcAddr`, and the window surface is recreated through Streamline's `vkCreateWin32SurfaceKHR` and
+   owned by the swapchain. Super Resolution alone intercepts nothing.
+7. Teardown: swapchain, then surface (both through Streamline), then `slShutdown`, then `vkDestroyDevice`.
+
+`vkDeviceWaitIdle` calls in the renderer go through `render_device::wait_idle()` so they reach Streamline's
+proxy when it is active. The WSI acquire now uses the entry point the swapchain already fetched instead of the
+loader export.
+
+Streamline is loaded only at renderer start. Switching DLSS or frame generation on while a game runs takes
+effect at the next boot; switching them off, or changing the preset or the multiplier, works live.
+
+`VKGSRender.vcxproj` now defines `HAVE_VULKAN`. CMake already compiles the Vulkan backend with it; MSBuild did
+not, which would have left the Streamline gate (`HAVE_NVIDIA_STREAMLINE`) off in the renderer and on in
+`emucore`.
 
 ## 4. Constraint overrides
 
