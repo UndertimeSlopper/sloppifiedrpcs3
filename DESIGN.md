@@ -503,6 +503,36 @@ the UI (HUD-less) and the UI alone (colour premultiplied by alpha, plus alpha).
 - If the surface cannot give copyable images or the images cannot be allocated, the overlays are interpolated
   with the game as before, and the log says so.
 
+### D33. Motion vectors from the emulator: considered, deferred
+First hardware test (two games): Super Resolution and frame generation both run, but frame generation garbles
+parts of the image. The likely cause is the inputs: motion estimated from the final image (D1, D27) and a guessed
+depth surface (D3). This entry records whether the emulator should produce real motion vectors instead.
+
+What it takes:
+- Per draw, the vertex position from the vertex program with this frame's constants and with the previous frame's
+  constants for the same draw. The difference is rasterised into a motion target next to the depth buffer.
+- Draws carry no identity. Matching them across frames needs a key (program, vertex and index addresses, count,
+  order), and some draws will not match.
+- Geometry the CPU or SPUs rewrite every frame (SPU skinning is common on PS3) has no previous position unless
+  the previous vertex data is kept.
+- The decompiled vertex programs need a second position path, and scene render passes need an extra attachment.
+  That changes the shader decompilers, pipeline state and surface cache: core RSX code on every draw.
+- The vectors land in the scene render target. Getting them to the displayed image needs the same surface pick
+  as depth (D3), and post-processing that warps the image breaks the mapping.
+- Vertex work for the scene roughly doubles, plus one more target per scene pass.
+
+Hardware optical flow (`VK_NV_optical_flow`) would improve the estimate for Super Resolution, but DLSS-G already
+runs its own optical flow on the final image, so for frame generation it likely adds little over no vectors.
+
+Not started yet: the cause of the garbling is not confirmed, the change is large, and it cannot be tested here.
+Order:
+1. Hardware A/B test: motion vectors None, depth None, both.
+2. If the vectors are at fault and None looks better, None becomes the default while frame generation is on.
+3. Emulator motion vectors as an opt-in setting, Vulkan only, sharing the scene surface pick with depth. This
+   overrides "keep changes isolated from core emulation"; section 4 gets the row when the work starts.
+If depth is at fault, the depth pick changes to tracking which depth buffer the displayed image was drawn with,
+a smaller hook in the surface cache.
+
 ## 4. Constraint overrides
 
 | Earlier constraint | Change | Reason |
