@@ -404,12 +404,78 @@ identified by a counter the runtime advances after each queued present. A histor
 size change, motion source change, a failed frame) goes into the next constants that are set, so when the Super
 Resolution pass fails, the following frame starts without history.
 
+### D31. Frame generation
+Code: `VK/streamline/vk_dlss_frame_generator.{h,cpp}`; Reflex and PC Latency (PCL) markers in
+`vk_streamline.cpp`. Streamline generates the extra frames inside its present hook. RPCS3 keeps the DLSS-G
+options current, tags the frame's inputs (D30) and the game area, and calls the Reflex functions.
+
+Frame timing. RPCS3 has no simulation thread it controls; the PPU threads run the game and the RSX thread turns
+its command stream into Vulkan work until the game flips. The markers map onto that:
+- A frame starts right after the previous swap request is queued, on the RSX thread: a new frame token,
+  `slReflexSleep`, then `eSimulationStart`. This is the one point where RPCS3 can hold work back; the PPU threads
+  cannot be paused. In CPU-bound emulation the sleep should be close to zero. When the GPU is the limit it keeps
+  frames from piling up in the queue.
+- `eSimulationEnd` and `eRenderSubmitStart` when the flip reaches `present_frame`: the emulated frame counts as
+  the simulation, composing and submitting the display image as the render submit.
+- `eRenderSubmitEnd` and `ePresentStart` right before `vkQueuePresentKHR` (Streamline's proxy), `ePresentEnd`
+  after it.
+- Each marker is sent once per frame token; a skipped flip keeps its token. Sleep and markers also run while
+  Reflex low latency is off, as the Reflex guide asks. The PCL latency ping (for measurement tools) is not
+  handled.
+- Reflex low latency mode is on while frame generation is selected (DLSS-G requires Reflex) and off otherwise.
+  There is no separate Reflex setting.
+
+Switching and window changes:
+- The guide asks for a new swapchain each time DLSS-G is switched on or off. RPCS3 already rebuilds the
+  swapchain when the VSync setting changes; a change of the frame generation setting between Off and a
+  multiplier does the same. Changing the multiplier works without a rebuild.
+- The guide asks for DLSS-G to be off before any window change. Before every swapchain rebuild (resize,
+  minimize, fullscreen) DLSS-G is set off, and the next presented frame turns it on again.
+- Switching frame generation off in the settings frees DLSS-G's memory (`slFreeResources`) after the rebuild.
+  Turning it back on in the same session works, because Streamline was loaded with frame generation at start;
+  turning it on in a session that started without it still needs a restart (D26).
+- Frames without inputs (no display buffer yet, stereo 3D, a failed motion pass, a window below DLSS-G's
+  minimum size, an empty game area) are presented as they are: DLSS-G mode off for that frame with
+  `eRetainResourcesWhenOff`, no rebuild. DLSS-G's own full-screen menu detection pauses it the same way. The
+  guide does not say whether short pauses need a rebuild; this needs checking on hardware.
+
+Options and state:
+- `numFramesToGenerate` is the multiplier minus one, clamped to `DLSSGState::numFramesToGenerateMax`. The state
+  is read on the presenting thread after each option change and every 300 frames. The measured limit is
+  recorded for the settings dialog (D25), and status changes are logged.
+- The optional size and format hints are filled in (swapchain image count, size and format; the vectors' and
+  depth's size and formats), so DLSS-G can allocate up front.
+- Streamline finds the presented image in its present hook. RPCS3 only tags `kBufferTypeBackbuffer` with no
+  resource and an extent: the game area inside the window. Letterbox bars stay out, and the vectors and depth,
+  which cover the game image, map onto that area. The extent changes only with the window or the aspect ratio,
+  and the guide requires a fixed size between such changes.
+- Vectors and depth are at the game image's resolution, below the window size. The guide documents differing
+  sizes only for dynamic resolution, but DLSS-G takes their size separately from the colour size, and games
+  that run DLSS Super Resolution with DLSS-G give it render-resolution inputs. Not tested here.
+
+VSync: the guide says VSync with frame generation is supported only on D3D12. While frame generation is
+selected the swapchain picks its present mode as if VSync were off (immediate, mailbox, relaxed FIFO, FIFO in
+that order) and logs that the setting is ignored; the settings tooltip says so. G-SYNC or the driver's VSync
+setting remains the user's choice. This overrides the user's VSync setting for that case.
+
+Queues: the default queue mode blocks the presenting queue until DLSS-G has read its inputs. RPCS3 presents on
+its graphics queue (`render_device` requires graphics and present to be the same family, queue 0), and the next
+frame's motion and depth passes run there, so the inputs are not overwritten while DLSS-G reads them and no
+fence wait is needed. The faster mode that blocks no queue would need that wait and is not used.
+
+RPCS3's own overlays (performance overlay, notifications, native UI) are part of the presented image and get
+interpolated with it; D32 covers them.
+
+Three failed option or tag calls in a row turn frame generation off for the session.
+
 ## 4. Constraint overrides
 
 | Earlier constraint | Change | Reason |
 |---|---|---|
 | Store components in the user's RPCS3 data dir | `%LOCALAPPDATA%\RPCS3\nvidia\` (D10) | On Windows the RPCS3 data dir is the install dir by default; the stronger requirement was "not the install dir". |
 | Pin per-file SHA-256 in source | Archive hash pinned; per-file hashes pinned when available, otherwise taken from the verified archive at install and enforced at every load (D11) | Per-file hashes could not be computed in the development environment. Every DLL is still SHA-256 and Authenticode checked before loading, which is the fixed constraint. |
+| Keep changes isolated from core emulation | While frame generation is selected, the Reflex sleep runs on the RSX thread at the start of each frame (D31). The call sits in the Vulkan present path, but it holds back the thread that processes the RSX command stream. | DLSS-G does not run without Reflex, and the RSX thread is the only place RPCS3 can put the sleep. With frame generation off no sleep runs. |
+| Honour the user's settings outside DLSS | The VSync setting is ignored while frame generation is selected (D31) | Vulkan DLSS-G does not support VSync. The tooltip and the log say so. |
 
 ## 5. License findings
 
@@ -467,5 +533,5 @@ round trip (generated literal hashes back to the pinned SHA-256); `pin_streamlin
 the probe report parser (leading noise, wrong SDK, missing end line, out-of-range values, error reports);
 the motion vector shaders on Mesa's lavapipe with `VK/streamline/tests/run_motion_estimation_test.sh` (D27).
 Not tested: the download, Authenticode and Streamline signature checks, the install on Windows, the depth
-surface pick and the passes inside the renderer, and everything in D28 (Super Resolution needs the runtime
-and an RTX GPU; the code is compile-checked with MinGW and Linux GCC only).
+surface pick and the passes inside the renderer, and everything in D28 and D31 (Super Resolution and frame
+generation need the runtime and an RTX GPU; the code is compile-checked with MinGW and Linux GCC only).

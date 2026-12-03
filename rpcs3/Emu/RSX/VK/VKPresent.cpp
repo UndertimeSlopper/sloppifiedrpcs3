@@ -66,6 +66,12 @@ bool VKGSRender::reinitialize_swapchain()
 		return false;
 	}
 
+	if (m_dlss_fg)
+	{
+		// DLSS-G is suspended before the window changes and switched on or off only with a new swapchain (DESIGN.md D31)
+		m_dlss_fg->before_swapchain_change(*m_swapchain);
+	}
+
 	// NOTE: This operation will create a hard sync point
 	close_and_submit_command_buffer();
 	m_current_command_buffer->reset();
@@ -125,6 +131,11 @@ bool VKGSRender::reinitialize_swapchain()
 		return false;
 	}
 
+	if (m_dlss_fg)
+	{
+		m_dlss_fg->after_swapchain_change(m_swapchain->get_swap_image_count(), { m_swapchain_dims.width, m_swapchain_dims.height }, m_swapchain->get_surface_format());
+	}
+
 	// Re-initialize CPU frame contexts
 	m_max_async_frames = m_swapchain->get_swap_image_count();
 	m_frame_context_storage.resize(m_max_async_frames);
@@ -171,6 +182,12 @@ void VKGSRender::present(vk::frame_context_t *ctx)
 	// Partial CS flush
 	ctx->swap_command_buffer->flush();
 
+	if (m_streamline)
+	{
+		m_streamline->mark(vk::frame_marker::render_submit_end);
+		m_streamline->mark(vk::frame_marker::present_start);
+	}
+
 	if (!swapchain_unavailable)
 	{
 		switch (VkResult error = m_swapchain->present(ctx->present_wait_semaphore, ctx->present_image))
@@ -192,6 +209,11 @@ void VKGSRender::present(vk::frame_context_t *ctx)
 			swapchain_unavailable = true;
 			break;
 		}
+	}
+
+	if (m_streamline)
+	{
+		m_streamline->mark(vk::frame_marker::present_end);
 	}
 
 	// Presentation image released; reset value
@@ -467,6 +489,13 @@ bool VKGSRender::present_frame(const rsx::display_flip_info_t& info)
 		flush_command_queue(true);
 	}
 
+	if (m_streamline)
+	{
+		// The emulated frame counts as the simulation, composing and submitting it as the render submit (DESIGN.md D31)
+		m_streamline->mark(vk::frame_marker::simulation_end);
+		m_streamline->mark(vk::frame_marker::render_submit_start);
+	}
+
 	// Check swapchain condition/status
 	if (!m_swapchain->supports_automatic_wm_reports())
 	{
@@ -479,6 +508,12 @@ bool VKGSRender::present_frame(const rsx::display_flip_info_t& info)
 
 	if (m_vsync_mode != g_cfg.video.vsync)
 	{
+		swapchain_unavailable = true;
+	}
+
+	if (m_dlss_fg && !m_dlss_fg->swapchain_matches())
+	{
+		// Frame generation was switched on or off in the settings
 		swapchain_unavailable = true;
 	}
 
@@ -878,6 +913,15 @@ bool VKGSRender::present_frame(const rsx::display_flip_info_t& info)
 		}
 	}
 
+	// DLSS Frame Generation uses the same inputs as Super Resolution, whichever upscaler runs (DESIGN.md D30, D31)
+	bool dlss_fg_inputs = false;
+	if (m_dlss_fg && m_dlss_fg->wanted() && image_to_flip && !avconfig.stereo_enabled)
+	{
+		const areau region{ 0, 0, std::min(buffer_width, image_to_flip->width()), std::min(buffer_height, image_to_flip->height()) };
+		const size2u shown{ static_cast<u32>(aspect_ratio.width()), static_cast<u32>(aspect_ratio.height()) };
+		dlss_fg_inputs = get_dlss_frame().prepare(*m_current_command_buffer, image_to_flip, region, shown);
+	}
+
 	if (image_to_flip)
 	{
 		const bool use_full_rgb_range_output = g_cfg.video.full_rgb_range_output.get();
@@ -1035,6 +1079,12 @@ bool VKGSRender::present_frame(const rsx::display_flip_info_t& info)
 	if (target_layout != present_layout)
 	{
 		vk::change_image_layout(*m_current_command_buffer, target_image, target_layout, present_layout, subresource_range);
+	}
+
+	if (m_dlss_fg)
+	{
+		const size2u input = dlss_fg_inputs ? get_dlss_frame().input_size() : size2u{};
+		m_dlss_fg->before_present(*m_current_command_buffer, dlss_fg_inputs, input, aspect_ratio);
 	}
 
 	queue_swap_request();

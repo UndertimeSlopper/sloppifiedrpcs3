@@ -44,6 +44,7 @@ namespace vk
 		u32 m_width = 0;
 		u32 m_height = 0;
 		VkFormat m_surface_format = VK_FORMAT_B8G8R8A8_UNORM;
+		bool m_vsync_disallowed = false;
 
 		virtual void init_swapchain_images(render_device& dev, u32 count) = 0;
 
@@ -73,6 +74,13 @@ namespace vk
 			m_width = w;
 			m_height = h;
 			return init();
+		}
+
+		// For the next init(): choose the present mode as if vsync were off. DLSS Frame Generation on Vulkan does
+		// not support vsync (DESIGN.md D31).
+		void set_vsync_disallowed(bool disallowed)
+		{
+			m_vsync_disallowed = disallowed;
 		}
 
 		const vk::render_device& get_device()

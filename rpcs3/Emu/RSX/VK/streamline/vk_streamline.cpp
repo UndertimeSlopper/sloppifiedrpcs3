@@ -29,7 +29,9 @@ namespace vk
 	bool streamline_runtime::frame_generation_active() const { return false; }
 	const nvidia_sl::library* streamline_runtime::library() const { return nullptr; }
 	sl::FrameToken* streamline_runtime::frame_token() { return nullptr; }
+	void streamline_runtime::mark(frame_marker) {}
 	void streamline_runtime::end_frame() {}
+	void streamline_runtime::set_low_latency(bool) {}
 	u64 streamline_runtime::frame_serial() const { return 0; }
 	void streamline_runtime::extend_instance(VkInstanceCreateInfo&, std::vector<const char*>&) {}
 	void streamline_runtime::extend_device(VkPhysicalDevice, VkDeviceCreateInfo&, std::vector<const char*>&, std::vector<VkDeviceQueueCreateInfo>&) {}
@@ -246,6 +248,24 @@ namespace vk
 
 		sl::FrameToken* frame = nullptr; // current frame, null between end_frame() and the next frame_token()
 		u64 serial = 0;
+		u32 markers_sent = 0;            // bit per frame_marker for the current frame
+
+		// Reflex and PCL, with frame generation only
+		PFun_slReflexSetOptions* reflex_set_options = nullptr;
+		PFun_slReflexSleep* reflex_sleep = nullptr;
+		PFun_slPCLSetMarker* pcl_set_marker = nullptr;
+		bool low_latency = false;
+
+		void send_marker(sl::PCLMarker marker)
+		{
+			if (pcl_set_marker && frame)
+			{
+				if (const sl::Result r = pcl_set_marker(marker, *frame); r != sl::Result::eOk)
+				{
+					sl_log.trace("slPCLSetMarker(%u) failed: %s", static_cast<u32>(marker), nvidia_sl::result_name(r));
+				}
+			}
+		}
 
 		void turn_off(std::string_view why)
 		{
@@ -258,6 +278,9 @@ namespace vk
 			super_resolution = false;
 			frame_generation = false;
 			frame = nullptr;
+			reflex_set_options = nullptr;
+			reflex_sleep = nullptr;
+			pcl_set_marker = nullptr;
 			lib.reset(); // slShutdown; never called while Streamline's entry points are in use
 		}
 
@@ -722,6 +745,35 @@ namespace vk
 		}
 
 		m->state = impl::stage::active;
+
+		if (m->frame_generation)
+		{
+			const auto& lib = *m->lib;
+			m->reflex_set_options = lib.feature_function<PFun_slReflexSetOptions>(sl::kFeatureReflex, "slReflexSetOptions");
+			m->reflex_sleep = lib.feature_function<PFun_slReflexSleep>(sl::kFeatureReflex, "slReflexSleep");
+			m->pcl_set_marker = lib.feature_function<PFun_slPCLSetMarker>(sl::kFeaturePCL, "slPCLSetMarker");
+
+			if (!m->reflex_set_options || !m->reflex_sleep || !m->pcl_set_marker)
+			{
+				// DLSS-G does not run without Reflex
+				sl_log.error("Reflex or PCL functions are missing; DLSS Frame Generation is off");
+				m->reflex_set_options = nullptr;
+				m->reflex_sleep = nullptr;
+				m->pcl_set_marker = nullptr;
+				m->frame_generation = false;
+			}
+			else
+			{
+				// Set once, as Reflex expects; DLSS-G turns low latency on while it runs
+				sl::ReflexOptions options{};
+				options.mode = sl::ReflexMode::eOff;
+				if (const sl::Result r = m->reflex_set_options(options); r != sl::Result::eOk)
+				{
+					sl_log.error("slReflexSetOptions failed: %s", nvidia_sl::result_name(r));
+				}
+			}
+		}
+
 		sl_log.notice("NVIDIA Streamline active: Super Resolution %s, Frame Generation %s",
 			m->super_resolution ? "on" : "off", m->frame_generation ? "on" : "off");
 	}
@@ -735,6 +787,9 @@ namespace vk
 			m->super_resolution = false;
 			m->frame_generation = false;
 			m->frame = nullptr;
+			m->reflex_set_options = nullptr;
+			m->reflex_sleep = nullptr;
+			m->pcl_set_marker = nullptr;
 			m->lib.reset();
 		}
 	}
@@ -760,15 +815,72 @@ namespace vk
 				return nullptr;
 			}
 			m->frame = token;
+			m->markers_sent = 0;
+
+			// The frame starts: Reflex decides how long to wait before the renderer works on it
+			if (m->reflex_sleep)
+			{
+				m->reflex_sleep(*token);
+			}
+			m->send_marker(sl::PCLMarker::eSimulationStart);
 		}
 
 		return m->frame;
+	}
+
+	void streamline_runtime::mark(frame_marker marker)
+	{
+		if (!m->pcl_set_marker || !frame_token())
+		{
+			return;
+		}
+
+		const u32 bit = 1u << static_cast<u32>(marker);
+		if (m->markers_sent & bit)
+		{
+			return;
+		}
+		m->markers_sent |= bit;
+
+		switch (marker)
+		{
+		case frame_marker::simulation_end: m->send_marker(sl::PCLMarker::eSimulationEnd); break;
+		case frame_marker::render_submit_start: m->send_marker(sl::PCLMarker::eRenderSubmitStart); break;
+		case frame_marker::render_submit_end: m->send_marker(sl::PCLMarker::eRenderSubmitEnd); break;
+		case frame_marker::present_start: m->send_marker(sl::PCLMarker::ePresentStart); break;
+		case frame_marker::present_end: m->send_marker(sl::PCLMarker::ePresentEnd); break;
+		}
 	}
 
 	void streamline_runtime::end_frame()
 	{
 		m->frame = nullptr;
 		m->serial++;
+
+		if (m->pcl_set_marker)
+		{
+			// Next frame, including the Reflex sleep (DESIGN.md D31)
+			frame_token();
+		}
+	}
+
+	void streamline_runtime::set_low_latency(bool enabled)
+	{
+		if (!m->reflex_set_options || m->state != impl::stage::active || enabled == m->low_latency)
+		{
+			return;
+		}
+
+		sl::ReflexOptions options{};
+		options.mode = enabled ? sl::ReflexMode::eLowLatency : sl::ReflexMode::eOff;
+		if (const sl::Result r = m->reflex_set_options(options); r != sl::Result::eOk)
+		{
+			sl_log.error("slReflexSetOptions failed: %s", nvidia_sl::result_name(r));
+			return;
+		}
+
+		m->low_latency = enabled;
+		sl_log.notice("Reflex low latency mode %s", enabled ? "on" : "off");
 	}
 
 	u64 streamline_runtime::frame_serial() const

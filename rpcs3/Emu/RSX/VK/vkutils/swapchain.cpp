@@ -254,7 +254,12 @@ namespace vk
 		VkPresentModeKHR swapchain_present_mode = VK_PRESENT_MODE_FIFO_KHR;
 		std::vector<VkPresentModeKHR> preferred_modes;
 
-		switch (g_cfg.video.vsync)
+		if (m_vsync_disallowed && g_cfg.video.vsync != vsync_mode::off)
+		{
+			rsx_log.notice("Swapchain: vsync setting ignored while DLSS Frame Generation is on");
+		}
+
+		switch (m_vsync_disallowed ? vsync_mode::off : g_cfg.video.vsync.get())
 		{
 		case vsync_mode::off:
 			preferred_modes = { VK_PRESENT_MODE_IMMEDIATE_KHR, VK_PRESENT_MODE_MAILBOX_KHR, VK_PRESENT_MODE_FIFO_RELAXED_KHR };

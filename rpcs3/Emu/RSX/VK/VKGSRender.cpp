@@ -492,9 +492,19 @@ VKGSRender::VKGSRender(rsx::context* ctx, rsx::display_output* output) noexcept 
 	m_swapchain_dims.width = m_frame->client_width();
 	m_swapchain_dims.height = m_frame->client_height();
 
+	if (m_streamline && m_streamline->frame_generation_active())
+	{
+		m_dlss_fg = std::make_unique<vk::dlss_frame_generator>(*m_streamline, *selected_gpu);
+		m_dlss_fg->before_swapchain_change(*m_swapchain);
+	}
+
 	if (!m_swapchain->init(m_swapchain_dims.width, m_swapchain_dims.height))
 	{
 		swapchain_unavailable = true;
+	}
+	else if (m_dlss_fg)
+	{
+		m_dlss_fg->after_swapchain_change(m_swapchain->get_swap_image_count(), { m_swapchain_dims.width, m_swapchain_dims.height }, m_swapchain->get_surface_format());
 	}
 
 	// create command buffer...
@@ -864,6 +874,7 @@ VKGSRender::~VKGSRender()
 
 	// Upscaler (references some global resources)
 	m_upscaler.reset();
+	m_dlss_fg.reset();
 	m_dlss_frame.reset();
 
 #ifdef HAVE_OPENXR

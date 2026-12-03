@@ -2,6 +2,7 @@
 
 #include "upscalers/upscaling.h"
 #include "streamline/vk_dlss_frame.h"
+#include "streamline/vk_dlss_frame_generator.h"
 #include "streamline/vk_streamline.h"
 
 #include "vkutils/descriptors.h"
@@ -111,6 +112,9 @@ private:
 	// Inputs shared by DLSS Super Resolution and Frame Generation, created on first use (DESIGN.md D30)
 	std::unique_ptr<vk::dlss_frame> m_dlss_frame;
 	vk::dlss_frame& get_dlss_frame();
+
+	// DLSS Frame Generation, when Streamline loaded it for this device (DESIGN.md D31)
+	std::unique_ptr<vk::dlss_frame_generator> m_dlss_fg;
 
 	std::unique_ptr<vk::swapchain_base> m_swapchain;
 	vk::instance m_instance;

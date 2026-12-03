@@ -406,7 +406,9 @@ nvidia_dlss_settings::state nvidia_dlss_settings::update(const context& ctx)
 	sr_options->setToolTip(st.sr_available ? (ctx.dlss_selected ? QString() : QObject::tr("Select NVIDIA DLSS Super Resolution under Output Scaling to use a preset.")) : st.reason);
 
 	fg_options->setEnabled(st.fg_available);
-	fg_options->setToolTip(st.fg_available ? QString() : st.fg_reason);
+	fg_options->setToolTip(st.fg_available
+		? QObject::tr("Generates frames between the emulated ones. VSync is ignored while it is on: DLSS Frame Generation does not support VSync with Vulkan. Use G-SYNC or the driver's VSync setting instead.")
+		: st.fg_reason);
 
 	// Multipliers above what the GPU supports stay visible but cannot be picked.
 	for (int i = 0; i < frame_generation->count(); i++)

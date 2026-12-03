@@ -646,6 +646,7 @@ if(TARGET 3rdparty_vulkan)
     target_sources(rpcs3_emu PRIVATE
         RSX/VK/upscalers/fsr1/fsr_pass.cpp
         RSX/VK/streamline/vk_dlss_frame.cpp
+        RSX/VK/streamline/vk_dlss_frame_generator.cpp
         RSX/VK/streamline/vk_dlss_inputs.cpp
         RSX/VK/streamline/vk_dlss_upscaler.cpp
         RSX/VK/streamline/vk_streamline.cpp

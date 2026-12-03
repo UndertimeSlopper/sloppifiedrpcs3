@@ -78,6 +78,9 @@
     <ClCompile Include="Emu\RSX\VK\streamline\vk_dlss_frame.cpp">
       <Filter>streamline</Filter>
     </ClCompile>
+    <ClCompile Include="Emu\RSX\VK\streamline\vk_dlss_frame_generator.cpp">
+      <Filter>streamline</Filter>
+    </ClCompile>
     <ClCompile Include="Emu\RSX\VK\streamline\vk_dlss_inputs.cpp">
       <Filter>streamline</Filter>
     </ClCompile>
@@ -178,6 +181,9 @@
       <Filter>vkutils</Filter>
     </ClInclude>
     <ClInclude Include="Emu\RSX\VK\streamline\vk_dlss_frame.h">
+      <Filter>streamline</Filter>
+    </ClInclude>
+    <ClInclude Include="Emu\RSX\VK\streamline\vk_dlss_frame_generator.h">
       <Filter>streamline</Filter>
     </ClInclude>
     <ClInclude Include="Emu\RSX\VK\streamline\vk_dlss_inputs.h">
