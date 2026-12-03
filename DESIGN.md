@@ -373,7 +373,8 @@ Resources and synchronisation:
   Automatic is `eDefault`, which gives the D5 defaults.
 
 Frame token: one per presented frame, taken from `slGetNewFrameToken` on first use and dropped after the swap
-request is queued. Reflex markers (C7b) will take it earlier in the frame.
+request is queued. With the Reflex and PCL functions present (D31) the next token is taken right away, at the
+start of the next frame.
 
 Surface cache access: RPCS3 keeps the surface cache per RSX context, and the context can be absent. The pass
 gets a function that returns the current cache or null; null means constant depth.
