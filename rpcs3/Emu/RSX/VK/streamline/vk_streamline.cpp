@@ -44,7 +44,8 @@ namespace vk
 		// VK_QUEUE_OPTICAL_FLOW_BIT_NV, spelled out so older Vulkan headers still build
 		constexpr VkQueueFlags queue_optical_flow_bit = 0x00000100;
 
-		// Entry points Streamline intercepts for frame generation (DESIGN.md D6). Nothing else goes through it.
+		// Entry points Streamline intercepts whenever it is active (DESIGN.md D6, D29): the manual hooking guide lists
+		// all of them as mandatory, and its present hook runs the per-frame housekeeping. Nothing else goes through it.
 		constexpr std::array<std::string_view, 2> hooked_instance_procs = { "vkCreateWin32SurfaceKHR", "vkDestroySurfaceKHR" };
 		constexpr std::array<std::string_view, 6> hooked_device_procs =
 		{
@@ -779,7 +780,7 @@ namespace vk
 
 	PFN_vkVoidFunction streamline_runtime::get_instance_proc(VkInstance instance, const char* name)
 	{
-		if (!frame_generation_active() || std::find(hooked_instance_procs.begin(), hooked_instance_procs.end(), name) == hooked_instance_procs.end())
+		if (m->state != impl::stage::active || std::find(hooked_instance_procs.begin(), hooked_instance_procs.end(), name) == hooked_instance_procs.end())
 		{
 			return nullptr;
 		}
@@ -789,7 +790,7 @@ namespace vk
 
 	PFN_vkVoidFunction streamline_runtime::get_device_proc(VkDevice device, const char* name)
 	{
-		if (!frame_generation_active() || std::find(hooked_device_procs.begin(), hooked_device_procs.end(), name) == hooked_device_procs.end())
+		if (m->state != impl::stage::active || std::find(hooked_device_procs.begin(), hooked_device_procs.end(), name) == hooked_device_procs.end())
 		{
 			return nullptr;
 		}

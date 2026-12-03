@@ -107,7 +107,7 @@ namespace vk
 	swapchain_WSI::swapchain_WSI(vk::physical_device& gpu, u32 present_queue, u32 graphics_queue, u32 transfer_queue, VkFormat format, VkSurfaceKHR surface, VkColorSpaceKHR color_space, bool force_wm_reporting_off)
 		: WSI_swapchain_base(gpu, present_queue, graphics_queue, transfer_queue, format)
 	{
-		// Streamline frame generation intercepts these when active (creation_hooks.h); otherwise the loader's
+		// NVIDIA Streamline intercepts these when active (creation_hooks.h); otherwise the loader's
 		creation_hooks* hooks = gpu.get_creation_hooks();
 		_vkCreateSwapchainKHR = get_device_proc<PFN_vkCreateSwapchainKHR>(hooks, dev, "vkCreateSwapchainKHR");
 		_vkDestroySwapchainKHR = get_device_proc<PFN_vkDestroySwapchainKHR>(hooks, dev, "vkDestroySwapchainKHR");

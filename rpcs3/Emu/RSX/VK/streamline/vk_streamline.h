@@ -20,7 +20,7 @@ namespace vk
 
 	// NVIDIA Streamline inside the Vulkan renderer (DESIGN.md D26). Implements the creation hooks: adds what
 	// the features need to the instance and device, hands the device to Streamline, and routes the WSI entry
-	// points through Streamline while frame generation is active. Any failure turns Streamline off for the
+	// points through Streamline while it is active. Any failure turns Streamline off for the
 	// session and the renderer continues without it.
 	class streamline_runtime final : public creation_hooks
 	{

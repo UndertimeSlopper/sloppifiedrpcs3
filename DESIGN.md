@@ -248,10 +248,10 @@ implements it, so no Streamline type appears in `vkutils` or in `VKGSRender.h`. 
    room, and the optical flow family. If frame generation's needs cannot be met it is dropped and Super
    Resolution is tried alone.
 5. `slSetVulkanInfo` right after `vkCreateDevice`, with the queue families and first indices.
-6. Only with frame generation active, the WSI swapchain takes `vkCreateSwapchainKHR`, `vkDestroySwapchainKHR`,
+6. While Streamline is active (D29 changed this from "only with frame generation"), the WSI swapchain takes `vkCreateSwapchainKHR`, `vkDestroySwapchainKHR`,
    `vkGetSwapchainImagesKHR`, `vkAcquireNextImageKHR`, `vkQueuePresentKHR` and `vkDeviceWaitIdle` from Streamline's
    `vkGetDeviceProcAddr`, and the window surface is recreated through Streamline's `vkCreateWin32SurfaceKHR` and
-   owned by the swapchain. Super Resolution alone intercepts nothing.
+   owned by the swapchain.
 7. Teardown: swapchain, then surface (both through Streamline), then `slShutdown`, then `vkDestroyDevice`.
 
 `vkDeviceWaitIdle` calls in the renderer go through `render_device::wait_idle()` so they reach Streamline's
@@ -385,6 +385,14 @@ Destruction waits for the device to go idle and then calls `slFreeResources` for
 frames may still use DLSS resources.
 
 Not measured: GPU time of DLSS plus the D27 passes, and image quality on real content.
+
+### D29. The WSI hooks also apply to Super Resolution alone
+D26 first routed the swapchain and surface entry points through Streamline only for frame generation, so that
+Super Resolution would intercept nothing. The manual hooking guide lists all eight Vulkan hooks (present,
+swapchain create, destroy, get images, acquire, device wait idle, Win32 surface create and destroy) as mandatory
+without a per-feature split, and says the common plugin's per-frame work, which runs in the present hook, must
+run every frame or Streamline's memory grows across swapchain resizes. So the hooks now apply whenever
+Streamline is active. Without frame generation the proxies pass through to the driver after that work.
 
 ## 4. Constraint overrides
 

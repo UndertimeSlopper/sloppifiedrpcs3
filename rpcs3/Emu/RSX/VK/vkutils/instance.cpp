@@ -420,8 +420,8 @@ namespace vk
 		auto swapchain = new swapchain_WSI(dev, present_queue_idx, graphics_queue_idx, transfer_queue_idx, format, m_surface, color_space, !surface_config.supports_automatic_wm_reports);
 
 #ifdef _WIN32
-		// The device now exists. If the hooks intercept surface creation (Streamline frame generation needs to
-		// see the surface), recreate it through them for the same window and hand it to the swapchain, which
+		// The device now exists. If the hooks intercept surface creation (Streamline needs to see the surface),
+		// recreate it through them for the same window and hand it to the swapchain, which
 		// destroys it again through the hooks before the device goes away.
 		if (m_hooks)
 		{
