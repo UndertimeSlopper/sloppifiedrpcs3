@@ -312,19 +312,27 @@ namespace vk
 		renderpass_config.set_attachment_count(1);
 		renderpass_config.set_color_mask(0, true, true, true, true);
 		renderpass_config.set_depth_mask(false);
-		renderpass_config.enable_blend(0,
-			VK_BLEND_FACTOR_SRC_ALPHA, VK_BLEND_FACTOR_ZERO,
-			VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA, VK_BLEND_FACTOR_ONE,
-			VK_BLEND_OP_ADD, VK_BLEND_OP_ADD);
+		set_draw_mode(draw_mode::over_target);
 	}
 
-	ui_overlay_coverage_renderer::ui_overlay_coverage_renderer()
+	void ui_overlay_renderer::set_draw_mode(draw_mode mode)
 	{
-		// "Over" on premultiplied colour: rgb = src.rgb * src.a + dst.rgb * (1 - src.a), a = src.a + dst.a * (1 - src.a)
-		renderpass_config.enable_blend(0,
-			VK_BLEND_FACTOR_SRC_ALPHA, VK_BLEND_FACTOR_ONE,
-			VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA, VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA,
-			VK_BLEND_OP_ADD, VK_BLEND_OP_ADD);
+		// The pipeline cache is keyed by the whole pipeline state, so each mode gets its own pipeline
+		if (mode == draw_mode::coverage)
+		{
+			// "Over" on premultiplied colour: rgb = src.rgb * src.a + dst.rgb * (1 - src.a), a = src.a + dst.a * (1 - src.a)
+			renderpass_config.enable_blend(0,
+				VK_BLEND_FACTOR_SRC_ALPHA, VK_BLEND_FACTOR_ONE,
+				VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA, VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA,
+				VK_BLEND_OP_ADD, VK_BLEND_OP_ADD);
+		}
+		else
+		{
+			renderpass_config.enable_blend(0,
+				VK_BLEND_FACTOR_SRC_ALPHA, VK_BLEND_FACTOR_ZERO,
+				VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA, VK_BLEND_FACTOR_ONE,
+				VK_BLEND_OP_ADD, VK_BLEND_OP_ADD);
+		}
 	}
 
 	void ui_overlay_renderer::upload_simple_texture(vk::image* tex, vk::command_buffer& cmd,
@@ -644,8 +652,10 @@ namespace vk
 	}
 
 	void ui_overlay_renderer::run(vk::command_buffer& cmd, const areau& viewport, vk::framebuffer* target, VkRenderPass render_pass,
-			vk::data_heap& upload_heap, rsx::overlays::overlay& ui)
+			vk::data_heap& upload_heap, rsx::overlays::overlay& ui, draw_mode mode)
 	{
+		set_draw_mode(mode);
+
 		ui.set_render_viewport(
 		    static_cast<u16>(std::min<u32>(viewport.width(), std::numeric_limits<u16>::max())),
 		    static_cast<u16>(std::min<u32>(viewport.height(), std::numeric_limits<u16>::max()))
@@ -714,6 +724,12 @@ namespace vk
 			}
 
 			overlay_pass::run(cmd, viewport, target, image_views, render_pass);
+		}
+
+		if (mode == draw_mode::coverage)
+		{
+			set_draw_mode(draw_mode::over_target);
+			return;
 		}
 
 		ui.update(get_system_time());

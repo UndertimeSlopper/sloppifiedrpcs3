@@ -170,15 +170,20 @@ namespace vk
 
 		void emit_geometry(vk::command_buffer& cmd, glsl::program* program) override;
 
-		void run(vk::command_buffer& cmd, const areau& viewport, vk::framebuffer* target, VkRenderPass render_pass,
-				vk::data_heap& upload_heap, rsx::overlays::overlay& ui);
-	};
+		enum class draw_mode : u8
+		{
+			// Blended over the target, whose alpha is kept. Advances the overlay's state.
+			over_target,
+			// Alone into a cleared image for DLSS Frame Generation (DESIGN.md D32): colour ends up premultiplied by
+			// alpha and alpha accumulates as coverage. Leaves the overlay's state alone, so draw it before over_target.
+			coverage,
+		};
 
-	// The same overlays drawn alone into a cleared image for DLSS Frame Generation (DESIGN.md D32): colour ends up
-	// premultiplied by alpha and alpha accumulates as coverage, where the plain renderer keeps the target's alpha.
-	struct ui_overlay_coverage_renderer final : public ui_overlay_renderer
-	{
-		ui_overlay_coverage_renderer();
+		void run(vk::command_buffer& cmd, const areau& viewport, vk::framebuffer* target, VkRenderPass render_pass,
+				vk::data_heap& upload_heap, rsx::overlays::overlay& ui, draw_mode mode = draw_mode::over_target);
+
+	private:
+		void set_draw_mode(draw_mode mode);
 	};
 
 	struct attachment_clear_pass : public overlay_pass

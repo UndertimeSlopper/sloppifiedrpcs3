@@ -477,10 +477,12 @@ the UI (HUD-less) and the UI alone (colour premultiplied by alpha, plus alpha).
 - HUD-less: once the game image (upscaled and calibrated) is in the swapchain image and before any overlay is
   drawn, the swapchain image is copied into an image of the same size and format. That needs transfer-source
   usage on the swapchain images, which the swapchain asks for in frame generation mode when the surface allows it.
-- UI: another image of the same size and format, cleared to transparent every frame. The overlays are drawn into
-  it a second time by a variant of the overlay renderer whose blending gives premultiplied colour and accumulated
-  coverage: rgb = src.rgb * src.a + dst.rgb * (1 - src.a), alpha = src.a + dst.a * (1 - src.a). The normal
-  renderer keeps the target's alpha, so it cannot produce coverage.
+- UI: another image of the same size and format, cleared to transparent every frame. The overlay renderer draws
+  the overlays into it in a second blend mode that gives premultiplied colour and accumulated coverage:
+  rgb = src.rgb * src.a + dst.rgb * (1 - src.a), alpha = src.a + dst.a * (1 - src.a). The normal mode keeps the
+  target's alpha, so it cannot produce coverage. The same renderer instance does both, so the font and image
+  caches and their invalidation are shared. The UI pass runs first and leaves the overlays' state alone; only the
+  normal pass advances it (the performance overlay counts frames and frame times there).
 - Both are tagged valid until present with the same extent as the presented image (the game area), as the guide
   asks. `enableUserInterfaceRecomposition` is on, and so is full-screen menu detection, which needs the UI colour
   and alpha buffer; DLSS-G then pauses over full-screen menus such as the home menu.

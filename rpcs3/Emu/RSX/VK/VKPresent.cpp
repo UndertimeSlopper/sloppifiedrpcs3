@@ -311,7 +311,6 @@ void VKGSRender::frame_context_cleanup(vk::frame_context_t *ctx)
 		if (overlay_manager && overlay_manager->has_dirty())
 		{
 			auto ui_renderer = vk::get_overlay_pass<vk::ui_overlay_renderer>();
-			auto coverage_renderer = m_dlss_fg ? vk::get_overlay_pass<vk::ui_overlay_coverage_renderer>() : nullptr;
 			overlay_manager->lock_shared();
 
 			std::vector<u32> uids_to_dispose;
@@ -320,10 +319,6 @@ void VKGSRender::frame_context_cleanup(vk::frame_context_t *ctx)
 			for (const auto& view : overlay_manager->get_dirty())
 			{
 				ui_renderer->remove_temp_resources(view->uid);
-				if (coverage_renderer)
-				{
-					coverage_renderer->remove_temp_resources(view->uid);
-				}
 				uids_to_dispose.push_back(view->uid);
 			}
 
@@ -747,19 +742,28 @@ bool VKGSRender::present_frame(const rsx::display_flip_info_t& info)
 	const bool user_is_recording = (g_recording_mode != recording_mode::stopped && m_frame->can_consume_frame());
 	const bool need_media_capture = user_asked_for_screenshot || user_is_recording;
 
-	const auto render_overlays = [&](vk::framebuffer_holder* fbo, const areau& area, vk::ui_overlay_renderer* ui_renderer = nullptr)
+	const auto render_overlays = [&](vk::framebuffer_holder* fbo, const areau& area, vk::framebuffer_holder* coverage_fbo = nullptr)
 	{
 		if (!has_overlay) return;
 
-		if (!ui_renderer)
-		{
-			ui_renderer = vk::get_overlay_pass<vk::ui_overlay_renderer>();
-		}
-
 		// Lock to avoid modification during run-update chain
+		auto ui_renderer = vk::get_overlay_pass<vk::ui_overlay_renderer>();
 		std::lock_guard lock(*overlay_manager);
 
 		const areau display_area = {0, 0, static_cast<u32>(m_swapchain_dims.width), static_cast<u32>(m_swapchain_dims.height)};
+
+		// The overlays alone for DLSS Frame Generation (DESIGN.md D32), drawn first because the normal pass advances
+		// their state
+		if (coverage_fbo)
+		{
+			for (const auto& view : overlay_manager->get_views())
+			{
+				const areau render_area = view->use_window_space ? display_area : area;
+				ui_renderer->run(*m_current_command_buffer, render_area, coverage_fbo, single_target_pass, m_texture_upload_buffer_ring_info, *view.get(),
+					vk::ui_overlay_renderer::draw_mode::coverage);
+			}
+		}
+
 		for (const auto& view : overlay_manager->get_views())
 		{
 			const areau render_area = view->use_window_space ? display_area : area;
@@ -1037,14 +1041,18 @@ bool VKGSRender::present_frame(const rsx::display_flip_info_t& info)
 
 		direct_fbo->add_ref();
 
-		render_overlays(direct_fbo, areau(aspect_ratio));
-
+		vk::framebuffer_holder* ui_fbo = nullptr;
 		if (dlss_ui_target && has_overlay)
 		{
-			auto ui_fbo = vk::get_framebuffer(*m_device, m_swapchain_dims.width, m_swapchain_dims.height, VK_FALSE, single_target_pass,
+			ui_fbo = vk::get_framebuffer(*m_device, m_swapchain_dims.width, m_swapchain_dims.height, VK_FALSE, single_target_pass,
 				dlss_ui_target->format(), dlss_ui_target->value);
 			ui_fbo->add_ref();
-			render_overlays(ui_fbo, areau(aspect_ratio), vk::get_overlay_pass<vk::ui_overlay_coverage_renderer>());
+		}
+
+		render_overlays(direct_fbo, areau(aspect_ratio), ui_fbo);
+
+		if (ui_fbo)
+		{
 			ui_fbo->release();
 		}
 
