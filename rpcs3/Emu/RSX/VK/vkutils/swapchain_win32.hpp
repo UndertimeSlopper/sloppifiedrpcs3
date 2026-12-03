@@ -94,17 +94,24 @@ namespace vk
 
 	using swapchain_NATIVE = swapchain_WIN32;
 
+	// Surface creation through a given entry point (the loader's, or a replacement from creation_hooks.h)
 	[[maybe_unused]] static
-	VkSurfaceKHR make_WSI_surface(VkInstance vk_instance, display_handle_t window_handle, WSI_config* /*config*/)
+	VkResult make_WSI_surface(PFN_vkCreateWin32SurfaceKHR create_surface, VkInstance vk_instance, display_handle_t window_handle, VkSurfaceKHR* result)
 	{
 		HINSTANCE hInstance = NULL;
-		VkSurfaceKHR result = VK_NULL_HANDLE;
 
 		VkWin32SurfaceCreateInfoKHR createInfo = {};
 		createInfo.sType = VK_STRUCTURE_TYPE_WIN32_SURFACE_CREATE_INFO_KHR;
 		createInfo.hinstance = hInstance;
 		createInfo.hwnd = window_handle;
-		CHECK_RESULT(vkCreateWin32SurfaceKHR(vk_instance, &createInfo, NULL, &result));
+		return create_surface(vk_instance, &createInfo, NULL, result);
+	}
+
+	[[maybe_unused]] static
+	VkSurfaceKHR make_WSI_surface(VkInstance vk_instance, display_handle_t window_handle, WSI_config* /*config*/)
+	{
+		VkSurfaceKHR result = VK_NULL_HANDLE;
+		CHECK_RESULT(make_WSI_surface(vkCreateWin32SurfaceKHR, vk_instance, window_handle, &result));
 		return result;
 	}
 #endif

@@ -85,7 +85,7 @@ bool VKGSRender::reinitialize_swapchain()
 	m_upscaler.reset();
 
 	// Drain all the queues
-	vkDeviceWaitIdle(*m_device);
+	m_device->wait_idle();
 
 	// Clean the FBO caches
 	for (u32 i = 0; i < m_swapchain->get_swap_image_count(); ++i)

@@ -54,6 +54,7 @@
     <ClInclude Include="Emu\RSX\VK\vkutils\image.h" />
     <ClInclude Include="Emu\RSX\VK\vkutils\image_helpers.h" />
     <ClInclude Include="Emu\RSX\VK\vkutils\scratch.h" />
+    <ClInclude Include="Emu\RSX\VK\vkutils\creation_hooks.h" />
     <ClInclude Include="Emu\RSX\VK\vkutils\swapchain.h" />
     <ClInclude Include="Emu\RSX\VK\vkutils\swapchain_android.hpp" />
     <ClInclude Include="Emu\RSX\VK\vkutils\swapchain_core.h" />

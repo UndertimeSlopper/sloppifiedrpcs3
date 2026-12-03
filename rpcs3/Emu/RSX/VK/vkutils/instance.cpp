@@ -87,8 +87,11 @@ namespace vk
 #pragma clang diagnostic push
 #pragma clang diagnostic ignored "-Wold-style-cast"
 #endif
-	bool instance::create(const char* app_name, bool fast)
+	bool instance::create(const char* app_name, bool fast, creation_hooks* hooks)
 	{
+		// Device enumeration for the settings ("fast") never takes hooks
+		m_hooks = fast ? nullptr : hooks;
+
 		// Initialize a vulkan instance
 		VkApplicationInfo app = {};
 
@@ -217,6 +220,13 @@ namespace vk
 		instance_info.flags |= VK_INSTANCE_CREATE_ENUMERATE_PORTABILITY_BIT_KHR;
 #endif
 
+		if (m_hooks)
+		{
+			m_hooks->extend_instance(instance_info, extensions);
+			instance_info.enabledExtensionCount = static_cast<u32>(extensions.size());
+			instance_info.ppEnabledExtensionNames = extensions.data();
+		}
+
 		if (VkResult result = vkCreateInstance(&instance_info, nullptr, &m_instance); result != VK_SUCCESS)
 		{
 			if (result == VK_ERROR_LAYER_NOT_PRESENT)
@@ -268,7 +278,7 @@ namespace vk
 
 			for (u32 i = 0; i < num_gpus; ++i)
 			{
-				gpus[i].create(m_instance, pdevs[i], extensions_loaded);
+				gpus[i].create(m_instance, pdevs[i], extensions_loaded, m_hooks);
 			}
 		}
 
@@ -407,6 +417,37 @@ namespace vk
 
 		color_space = surfFormats[0].colorSpace;
 
-		return new swapchain_WSI(dev, present_queue_idx, graphics_queue_idx, transfer_queue_idx, format, m_surface, color_space, !surface_config.supports_automatic_wm_reports);
+		auto swapchain = new swapchain_WSI(dev, present_queue_idx, graphics_queue_idx, transfer_queue_idx, format, m_surface, color_space, !surface_config.supports_automatic_wm_reports);
+
+#ifdef _WIN32
+		// The device now exists. If the hooks intercept surface creation (Streamline frame generation needs to
+		// see the surface), recreate it through them for the same window and hand it to the swapchain, which
+		// destroys it again through the hooks before the device goes away.
+		if (m_hooks)
+		{
+			const auto create_surface = reinterpret_cast<PFN_vkCreateWin32SurfaceKHR>(m_hooks->get_instance_proc(m_instance, "vkCreateWin32SurfaceKHR"));
+			const auto destroy_surface = reinterpret_cast<PFN_vkDestroySurfaceKHR>(m_hooks->get_instance_proc(m_instance, "vkDestroySurfaceKHR"));
+
+			if (create_surface && destroy_surface)
+			{
+				vkDestroySurfaceKHR(m_instance, m_surface, nullptr);
+				m_surface = VK_NULL_HANDLE;
+
+				VkSurfaceKHR surface = VK_NULL_HANDLE;
+				if (make_WSI_surface(create_surface, m_instance, window_handle, &surface) == VK_SUCCESS)
+				{
+					swapchain->replace_surface(surface, m_instance, destroy_surface);
+				}
+				else
+				{
+					rsx_log.error("Could not create the window surface through the creation hooks. Using a plain surface.");
+					m_surface = make_WSI_surface(m_instance, window_handle, &surface_config);
+					swapchain->replace_surface(m_surface);
+				}
+			}
+		}
+#endif
+
+		return swapchain;
 	}
 }

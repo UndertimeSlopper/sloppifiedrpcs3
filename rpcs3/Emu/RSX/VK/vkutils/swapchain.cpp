@@ -1,5 +1,6 @@
 #include "stdafx.h"
 #include "swapchain.h"
+#include "creation_hooks.h"
 #include "Emu/system_config.h"
 
 namespace vk
@@ -106,11 +107,13 @@ namespace vk
 	swapchain_WSI::swapchain_WSI(vk::physical_device& gpu, u32 present_queue, u32 graphics_queue, u32 transfer_queue, VkFormat format, VkSurfaceKHR surface, VkColorSpaceKHR color_space, bool force_wm_reporting_off)
 		: WSI_swapchain_base(gpu, present_queue, graphics_queue, transfer_queue, format)
 	{
-		_vkCreateSwapchainKHR = reinterpret_cast<PFN_vkCreateSwapchainKHR>(vkGetDeviceProcAddr(dev, "vkCreateSwapchainKHR"));
-		_vkDestroySwapchainKHR = reinterpret_cast<PFN_vkDestroySwapchainKHR>(vkGetDeviceProcAddr(dev, "vkDestroySwapchainKHR"));
-		_vkGetSwapchainImagesKHR = reinterpret_cast<PFN_vkGetSwapchainImagesKHR>(vkGetDeviceProcAddr(dev, "vkGetSwapchainImagesKHR"));
-		_vkAcquireNextImageKHR = reinterpret_cast<PFN_vkAcquireNextImageKHR>(vkGetDeviceProcAddr(dev, "vkAcquireNextImageKHR"));
-		_vkQueuePresentKHR = reinterpret_cast<PFN_vkQueuePresentKHR>(vkGetDeviceProcAddr(dev, "vkQueuePresentKHR"));
+		// Streamline frame generation intercepts these when active (creation_hooks.h); otherwise the loader's
+		creation_hooks* hooks = gpu.get_creation_hooks();
+		_vkCreateSwapchainKHR = get_device_proc<PFN_vkCreateSwapchainKHR>(hooks, dev, "vkCreateSwapchainKHR");
+		_vkDestroySwapchainKHR = get_device_proc<PFN_vkDestroySwapchainKHR>(hooks, dev, "vkDestroySwapchainKHR");
+		_vkGetSwapchainImagesKHR = get_device_proc<PFN_vkGetSwapchainImagesKHR>(hooks, dev, "vkGetSwapchainImagesKHR");
+		_vkAcquireNextImageKHR = get_device_proc<PFN_vkAcquireNextImageKHR>(hooks, dev, "vkAcquireNextImageKHR");
+		_vkQueuePresentKHR = get_device_proc<PFN_vkQueuePresentKHR>(hooks, dev, "vkQueuePresentKHR");
 
 		m_surface = surface;
 		m_color_space = color_space;
@@ -141,10 +144,26 @@ namespace vk
 			if (m_vk_swapchain)
 			{
 				_vkDestroySwapchainKHR(pdev, m_vk_swapchain, nullptr);
+				m_vk_swapchain = VK_NULL_HANDLE;
+			}
+
+			if (m_destroy_surface)
+			{
+				m_destroy_surface(m_surface_instance, m_surface, nullptr);
+				m_destroy_surface = nullptr;
+				m_surface = VK_NULL_HANDLE;
 			}
 
 			dev.destroy();
 		}
+	}
+
+	void swapchain_WSI::replace_surface(VkSurfaceKHR surface, VkInstance instance, PFN_vkDestroySurfaceKHR destroy)
+	{
+		ensure(!m_vk_swapchain);
+		m_surface = surface;
+		m_surface_instance = instance;
+		m_destroy_surface = destroy;
 	}
 
 	std::pair<VkSurfaceCapabilitiesKHR, bool> swapchain_WSI::init_surface_capabilities()

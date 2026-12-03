@@ -168,6 +168,10 @@ namespace vk
 		VkColorSpaceKHR m_color_space = VK_COLOR_SPACE_SRGB_NONLINEAR_KHR;
 		VkSwapchainKHR m_vk_swapchain = nullptr;
 
+		// Set when this swapchain owns m_surface (see replace_surface)
+		VkInstance m_surface_instance = VK_NULL_HANDLE;
+		PFN_vkDestroySurfaceKHR m_destroy_surface = nullptr;
+
 		PFN_vkCreateSwapchainKHR _vkCreateSwapchainKHR = nullptr;
 		PFN_vkDestroySwapchainKHR _vkDestroySwapchainKHR = nullptr;
 		PFN_vkGetSwapchainImagesKHR _vkGetSwapchainImagesKHR = nullptr;
@@ -189,6 +193,10 @@ namespace vk
 
 		void destroy(bool = true) override;
 
+		// Switches to another surface for the same window before init(). With a destroy function the swapchain
+		// owns the surface and destroys it with that function before the device (vkutils/creation_hooks.h).
+		void replace_surface(VkSurfaceKHR surface, VkInstance instance = VK_NULL_HANDLE, PFN_vkDestroySurfaceKHR destroy = nullptr);
+
 		std::pair<VkSurfaceCapabilitiesKHR, bool> init_surface_capabilities();
 
 		using WSI_swapchain_base::init;
@@ -201,7 +209,7 @@ namespace vk
 
 		VkResult acquire_next_swapchain_image(VkSemaphore semaphore, u64 timeout, u32* result) override
 		{
-			return vkAcquireNextImageKHR(dev, m_vk_swapchain, timeout, semaphore, VK_NULL_HANDLE, result);
+			return _vkAcquireNextImageKHR(dev, m_vk_swapchain, timeout, semaphore, VK_NULL_HANDLE, result);
 		}
 
 		void end_frame(command_buffer& /*cmd*/, u32 /*index*/) override

@@ -162,6 +162,9 @@
     <ClInclude Include="Emu\RSX\VK\vkutils\swapchain.h">
       <Filter>vkutils</Filter>
     </ClInclude>
+    <ClInclude Include="Emu\RSX\VK\vkutils\creation_hooks.h">
+      <Filter>vkutils</Filter>
+    </ClInclude>
     <ClInclude Include="Emu\RSX\VK\vkutils\descriptors.h">
       <Filter>vkutils</Filter>
     </ClInclude>

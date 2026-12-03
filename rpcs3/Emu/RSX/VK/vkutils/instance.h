@@ -1,6 +1,7 @@
 #pragma once
 
 #include "../VulkanAPI.h"
+#include "creation_hooks.h"
 #include "swapchain.h"
 
 #include <algorithm>
@@ -41,6 +42,8 @@ namespace vk
 		PFN_vkCreateDebugReportCallbackEXT _vkCreateDebugReportCallback = nullptr;
 		VkDebugReportCallbackEXT m_debugger = nullptr;
 
+		creation_hooks* m_hooks = nullptr;
+
 		bool extensions_loaded = false;
 
 	public:
@@ -53,7 +56,8 @@ namespace vk
 
 		void enable_debugging();
 
-		bool create(const char* app_name, bool fast = false);
+		// hooks: optional, must outlive the instance and the devices created from it (creation_hooks.h)
+		bool create(const char* app_name, bool fast = false, creation_hooks* hooks = nullptr);
 
 		void bind();
 

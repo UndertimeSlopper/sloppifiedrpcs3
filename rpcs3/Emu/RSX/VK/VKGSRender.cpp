@@ -818,7 +818,7 @@ VKGSRender::~VKGSRender()
 	}
 
 	//Wait for device to finish up with resources
-	vkDeviceWaitIdle(*m_device);
+	m_device->wait_idle();
 
 	// Globals. TODO: Refactor lifetime management
 	if (auto async_scheduler = g_fxo->try_get<vk::AsyncTaskScheduler>())
@@ -1422,7 +1422,7 @@ void VKGSRender::on_release_context_resources(rsx::context* ctx)
 		flush_command_queue(true);
 	}
 
-	vkDeviceWaitIdle(*m_device);
+	m_device->wait_idle();
 
 	const auto resources = res(ctx);
 	resources->texture_cache.destroy(); // NOTE: Always destroy this first because surface cache owns some of the resources.

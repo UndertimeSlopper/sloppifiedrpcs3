@@ -71,10 +71,13 @@ namespace vk
 		operator bool() const { return supported; }
 	};
 
+	class creation_hooks;
+
 	class physical_device
 	{
 		VkInstance parent = VK_NULL_HANDLE;
 		VkPhysicalDevice dev = VK_NULL_HANDLE;
+		creation_hooks* hooks = nullptr;
 		VkPhysicalDeviceProperties props{};
 		VkPhysicalDeviceFeatures features{};
 		VkPhysicalDeviceMemoryProperties memory_properties{};
@@ -123,7 +126,10 @@ namespace vk
 		physical_device() = default;
 		~physical_device() = default;
 
-		void create(VkInstance context, VkPhysicalDevice pdev, bool allow_extensions);
+		void create(VkInstance context, VkPhysicalDevice pdev, bool allow_extensions, creation_hooks* hooks = nullptr);
+
+		// Hooks of the instance this device was enumerated from (vkutils/creation_hooks.h), usually none.
+		creation_hooks* get_creation_hooks() const { return hooks; }
 
 		std::string get_name() const;
 
@@ -174,6 +180,9 @@ namespace vk
 
 		void create(vk::physical_device& pdev, u32 graphics_queue_idx, u32 present_queue_idx, u32 transfer_queue_idx);
 		void destroy();
+
+		// vkDeviceWaitIdle, through the creation hooks when the instance has them
+		VkResult wait_idle() const;
 
 		const VkFormatProperties get_format_properties(VkFormat format) const;
 

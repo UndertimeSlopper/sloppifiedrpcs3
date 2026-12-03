@@ -1,4 +1,5 @@
 #include "device.h"
+#include "creation_hooks.h"
 #include "instance.h"
 #include "util/logs.hpp"
 #include "Emu/system_config.h"
@@ -251,10 +252,11 @@ namespace vk
 		}
 	}
 
-	void physical_device::create(VkInstance context, VkPhysicalDevice pdev, bool allow_extensions)
+	void physical_device::create(VkInstance context, VkPhysicalDevice pdev, bool allow_extensions, creation_hooks* hooks)
 	{
 		dev    = pdev;
 		parent = context;
+		this->hooks = hooks;
 
 		get_physical_device_properties_0(allow_extensions);
 		get_physical_device_features(allow_extensions);
@@ -886,10 +888,26 @@ namespace vk
 			device.pNext = &provoking_vertex_info;
 		}
 
+		creation_hooks* hooks = pgpu->get_creation_hooks();
+		if (hooks)
+		{
+			hooks->extend_device(*pgpu, device, requested_extensions, device_queues);
+
+			device.queueCreateInfoCount = ::size32(device_queues);
+			device.pQueueCreateInfos = device_queues.data();
+			device.enabledExtensionCount = ::size32(requested_extensions);
+			device.ppEnabledExtensionNames = requested_extensions.data();
+		}
+
 		if (auto error = vkCreateDevice(*pgpu, &device, nullptr, &dev))
 		{
 			dump_debug_info(requested_extensions, enabled_features);
 			vk::die_with_error(error);
+		}
+
+		if (hooks)
+		{
+			hooks->on_device_created(*pgpu, *pgpu, dev);
 		}
 
 		// Dump some diagnostics to the log
@@ -940,11 +958,26 @@ namespace vk
 				m_allocator.reset();
 			}
 
+			if (creation_hooks* hooks = pgpu->get_creation_hooks())
+			{
+				hooks->on_device_destroy(dev);
+			}
+
 			vkDestroyDevice(dev, nullptr);
 			dev = nullptr;
 			memory_map = {};
 			m_formats_support = {};
 		}
+	}
+
+	VkResult render_device::wait_idle() const
+	{
+		if (creation_hooks* hooks = pgpu ? pgpu->get_creation_hooks() : nullptr)
+		{
+			return get_device_proc<PFN_vkDeviceWaitIdle>(hooks, dev, "vkDeviceWaitIdle")(dev);
+		}
+
+		return vkDeviceWaitIdle(dev);
 	}
 
 	const VkFormatProperties render_device::get_format_properties(VkFormat format) const
