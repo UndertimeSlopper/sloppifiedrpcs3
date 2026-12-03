@@ -2,6 +2,8 @@
 
 #include <QString>
 
+#include <functional>
+
 class QCheckBox;
 class QComboBox;
 class QGroupBox;
@@ -31,6 +33,26 @@ struct nvidia_dlss_settings
 	QCheckBox* depth_inverted = nullptr;
 
 	explicit nvidia_dlss_settings(QWidget* parent);
+
+	// State of the downloaded components, filled asynchronously by refresh_components().
+	enum class components_state
+	{
+		checking,
+		unsupported,
+		not_installed,
+		installed,
+		invalid,
+	};
+
+	components_state components = components_state::checking;
+	QString components_detail;
+	bool components_frame_generation = false;
+
+	// Called whenever the component state changes; the owner recomputes the context and calls update().
+	std::function<void()> on_changed;
+
+	// Verifies the installed components on a worker thread, then calls on_changed.
+	void refresh_components();
 
 	struct context
 	{

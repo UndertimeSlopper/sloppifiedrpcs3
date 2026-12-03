@@ -165,6 +165,44 @@ being added to `settings_dialog.ui`. The .ui file is large and edited often upst
 avoids merge conflicts in a fork. The DLSS entry in the Output Scaling list and the frame generation
 multipliers above the GPU's limit stay visible but disabled, with the reason as their tooltip.
 
+### D19. Which files are installed, and frame generation as an optional group
+Only production binaries from `bin/x64/` of the release archive are installed (never `bin/x64/development/`):
+`sl.interposer.dll` and `sl.common.dll` (core), `sl.dlss.dll` and `nvngx_dlss.dll` (Super Resolution),
+`sl.dlss_g.dll`, `nvngx_dlssg.dll`, `sl.reflex.dll`, `sl.pcl.dll` and `NvLowLatencyVk.dll` (frame generation;
+Reflex needs `NvLowLatencyVk.dll` on Vulkan). Core and Super Resolution must all verify or nothing is installed.
+The frame generation group is installed only if every file in it verifies; otherwise Super Resolution still
+works and the UI says why frame generation is missing. This keeps one bad or unsigned helper DLL from
+blocking DLSS SR, without ever loading a file that failed a check.
+
+### D20. Download path
+The archive is fetched with libcurl directly (not the generic `downloader` class) so the transfer can be
+restricted to HTTPS, including redirects, and capped at 400 MiB. It is held in memory and never written to
+disk before its SHA-256 matches the pin. There is no host allowlist: GitHub serves release assets from its CDN
+after a redirect, and since the bytes are hash-pinned, where they come from cannot change what gets installed.
+
+### D21. Install is staged, verified as used, then moved into place
+Files are extracted into `staging-*` next to the install folder, each written file is reopened locked and
+verified (hash, Authenticode signer, Streamline signature), and the whole staging folder is then verified by
+the same routine that runs before every load. Only then is it renamed into place; a previous install is moved
+aside first and restored if the rename fails. If files are in use (a game is running) the install stops with a
+message instead of replacing files under a loaded module.
+
+### D22. License flow details
+The license dialog is shown on every download, not only the first, and Accept stays disabled until the box is
+ticked. Acceptance is recorded in `%LOCALAPPDATA%\RPCS3\nvidia\license-acceptance.txt` with the SHA-256 of
+each accepted text and a UTC time. The archive carries `license.txt`, `bin/x64/nvngx_dlss.license.txt` and
+`bin/x64/reflex.license.txt`; their hashes cannot be known before the first download, so any of them whose text
+differs from what was accepted is shown after the download and must be accepted before installation (else the
+staged files are deleted). They are installed next to the DLLs and listed in the manifest. "Remove" deletes the
+whole folder, the acceptance record included.
+
+### D23. Where the code lives
+The download, verification and install code (`rpcs3/Emu/RSX/Streamline/`) is part of `emucore`, not
+`VKGSRender`, because it needs zlib and the SHA-256 code that only `emucore` includes. It is compiled on all
+platforms; on anything but x64 Windows it reduces to stubs reporting "unsupported". Windows on ARM is excluded
+because the release ships x64 binaries only. The settings group verifies the install on a worker thread so
+opening the settings dialog does not wait on hashing about 150 MB.
+
 ## 4. Constraint overrides
 
 | Earlier constraint | Change | Reason |
@@ -195,12 +233,13 @@ multipliers above the GPU's limit stay visible but disabled, with the reason as 
 | Archive SHA-256 (as listed by GitHub) | `32041e51db0cab709a271b72a352281b690c2abbd669a827809401a5dd23956b` |
 | RTX SDKs License text | `NVIDIA/DLSS` commit `9981c6350dc58c0ce21f024fd65e31e851c31689`, `LICENSE.txt`, SHA-256 `d4216e39ebef5f9b50a6712ebb37beeb5379862a67733a9999c651f21592aaf0` |
 | Streamline license text | SHA-256 `7b6f23e7d6f3ad6292f9308d2b42cdc3d82ae4e9b2abb55f230279d83bedd43d` |
+| Where the pins live | `rpcs3/Emu/RSX/Streamline/sl_pins.h`; license texts in `rpcs3/Emu/RSX/Streamline/licenses/`, compiled in through `sl_license_texts.inc` (`scripts/nvidia/embed_licenses.py`, `--check` verifies both hashes) |
 
 ## 7. Gating
 
 Checks in order; each failure greys out the options and shows the reason:
 
-1. Non-Windows build: the group is hidden and the code compiles to stubs.
+1. Not an x64 Windows build: the group is hidden and the code compiles to stubs.
 2. Renderer is not Vulkan.
 3. Components missing or failing verification: reason plus the download button.
 4. Selected adapter is not NVIDIA (vendor `0x10DE`).
@@ -216,6 +255,11 @@ offered.
 
 ## 8. Testing status
 
-The development environment has no MSVC, no Qt and no NVIDIA GPU. Windows-only code is compile-checked with a
-MinGW cross compiler and shaders with `glslangValidator`; Windows CI builds the MSVC target. Everything that
-talks to Streamline or the driver needs a run on real hardware before it can be called working.
+The development environment has no MSVC, no Windows Qt and no NVIDIA GPU. Windows-only code is compile-checked
+with a MinGW cross compiler and shaders with `glslangValidator`; Windows CI builds the MSVC target. Everything
+that talks to Streamline or the driver needs a run on real hardware before it can be called working.
+
+Tested here: the ZIP reader against archives written by Python's `zipfile` (stored, deflate, empty entries,
+ZIP64 with 70,001 entries, a flipped byte, truncation) under AddressSanitizer and UBSan; the license embedding
+round trip (generated literal hashes back to the pinned SHA-256); `pin_streamline.py` on a synthetic archive.
+Not tested: the download, Authenticode and Streamline signature checks, and the install on Windows.

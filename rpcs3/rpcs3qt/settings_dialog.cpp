@@ -884,7 +884,9 @@ settings_dialog::settings_dialog(std::shared_ptr<gui_settings> gui_settings, std
 
 	// NVIDIA DLSS (DESIGN.md). The group is created here instead of in the .ui file to keep the fork's diff small.
 	{
-		const auto dlss = std::make_shared<nvidia_dlss_settings>(ui->gpuTabScrollContents);
+		// Lives as long as its group box
+		nvidia_dlss_settings* dlss = new nvidia_dlss_settings(ui->gpuTabScrollContents);
+		connect(dlss->group, &QObject::destroyed, [dlss]() { delete dlss; });
 		ui->gpuTabLayoutMiddle->insertWidget(ui->gpuTabLayoutMiddle->indexOf(ui->gb_outputScaling) + 1, dlss->group);
 
 		EnhanceComboBox(emu_settings_type::DlssPreset, dlss->preset, tooltips.settings.dlss_preset);
@@ -907,7 +909,8 @@ settings_dialog::settings_dialog(std::shared_ptr<gui_settings> gui_settings, std
 			nvidia_dlss_settings::set_combo_item_enabled(ui->outputScalingMode, find_item(ui->outputScalingMode, static_cast<int>(output_scaling_mode::dlss)), st.sr_available, st.reason);
 		};
 
-		update_dlss();
+		dlss->on_changed = update_dlss;
+		dlss->refresh_components();
 		connect(ui->renderBox, &QComboBox::currentTextChanged, this, update_dlss);
 		connect(ui->graphicsAdapterBox, &QComboBox::currentTextChanged, this, update_dlss);
 		connect(ui->outputScalingMode, &QComboBox::currentIndexChanged, this, update_dlss);

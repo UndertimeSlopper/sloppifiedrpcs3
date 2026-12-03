@@ -1,9 +1,14 @@
 #include "stdafx.h"
 #include "nvidia_dlss_settings.h"
+#include "nvidia_components_dialog.h"
+
+#include "Emu/RSX/Streamline/sl_components.h"
 
 #include <QCheckBox>
 #include <QComboBox>
 #include <QFormLayout>
+#include <QFutureWatcher>
+#include <QtConcurrent>
 #include <QGroupBox>
 #include <QHBoxLayout>
 #include <QLabel>
@@ -82,38 +87,119 @@ nvidia_dlss_settings::nvidia_dlss_settings(QWidget* parent)
 	form->addRow(depth_inverted);
 	layout->addWidget(input_options);
 
-	// Filled in by the components manager once it exists in this build.
-	download->setVisible(false);
-	remove->setVisible(false);
+	QObject::connect(download, &QPushButton::clicked, group, [this]()
+	{
+		if (nvidia_components::download_and_install(group))
+		{
+			refresh_components();
+		}
+	});
+
+	QObject::connect(remove, &QPushButton::clicked, group, [this]()
+	{
+		if (nvidia_components::remove(group))
+		{
+			refresh_components();
+		}
+	});
 
 	group->setVisible(is_supported_build());
 }
 
 bool nvidia_dlss_settings::is_supported_build()
 {
-#ifdef _WIN32
+#ifdef HAVE_NVIDIA_STREAMLINE
 	return true;
 #else
 	return false;
 #endif
 }
 
+void nvidia_dlss_settings::refresh_components()
+{
+	if (!is_supported_build())
+	{
+		components = components_state::unsupported;
+		if (on_changed) on_changed();
+		return;
+	}
+
+	components = components_state::checking;
+	if (on_changed) on_changed();
+
+	// The watcher belongs to the group box, so a closed dialog simply drops the result
+	auto* watcher = new QFutureWatcher<nvidia_sl::status>(group);
+	QObject::connect(watcher, &QFutureWatcher<nvidia_sl::status>::finished, group, [this, watcher]()
+	{
+		const nvidia_sl::status st = watcher->result();
+		watcher->deleteLater();
+
+		switch (st.state)
+		{
+		case nvidia_sl::install_state::unsupported: components = components_state::unsupported; break;
+		case nvidia_sl::install_state::not_installed: components = components_state::not_installed; break;
+		case nvidia_sl::install_state::installed: components = components_state::installed; break;
+		case nvidia_sl::install_state::invalid: components = components_state::invalid; break;
+		}
+
+		components_detail = QString::fromStdString(st.detail);
+		components_frame_generation = st.frame_generation;
+
+		if (on_changed) on_changed();
+	});
+
+	watcher->setFuture(QtConcurrent::run([]() { return nvidia_sl::query_status(); }));
+}
+
 nvidia_dlss_settings::state nvidia_dlss_settings::update(const context& ctx)
 {
 	state st{};
 
-	if (!is_supported_build())
+	bool can_download = false;
+	bool can_remove = false;
+
+	switch (components)
 	{
-		st.reason = QObject::tr("NVIDIA DLSS is only available in the Windows build.");
+	case components_state::checking:
+		st.reason = QObject::tr("Checking NVIDIA components...");
+		break;
+	case components_state::unsupported:
+		st.reason = QObject::tr("NVIDIA DLSS is only available in the x64 Windows build.");
+		break;
+	case components_state::not_installed:
+		st.reason = QObject::tr("NVIDIA components are not installed. They are downloaded from NVIDIA after you accept NVIDIA's license.");
+		can_download = true;
+		can_remove = nvidia_sl::is_license_accepted();
+		break;
+	case components_state::invalid:
+		st.reason = QObject::tr("NVIDIA components failed verification and will not be loaded: %0\nDownload them again or remove them.").arg(components_detail);
+		can_download = true;
+		can_remove = true;
+		break;
+	case components_state::installed:
+		can_download = true; // reinstall
+		can_remove = true;
+		st.sr_available = true;
+		st.fg_available = components_frame_generation;
+		st.fg_max_multiplier = components_frame_generation ? 6 : 1;
+		if (!components_frame_generation)
+		{
+			st.fg_reason = QObject::tr("The frame generation components are not installed.");
+		}
+		break;
 	}
-	else if (!ctx.is_vulkan)
+
+	if (components == components_state::installed && !ctx.is_vulkan)
 	{
+		st.sr_available = false;
+		st.fg_available = false;
 		st.reason = QObject::tr("NVIDIA DLSS requires the Vulkan renderer.");
+		st.fg_reason.clear();
 	}
-	else
-	{
-		st.reason = QObject::tr("NVIDIA components are not installed.");
-	}
+
+	download->setVisible(can_download);
+	download->setText(components == components_state::installed ? QObject::tr("Download again...") : QObject::tr("Download NVIDIA components..."));
+	remove->setVisible(can_remove);
 
 	if (!st.fg_available && st.fg_reason.isEmpty())
 	{

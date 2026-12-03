@@ -840,6 +840,9 @@
     <ClCompile Include="rpcs3qt\nvidia_dlss_settings.cpp">
       <Filter>Gui\settings</Filter>
     </ClCompile>
+    <ClCompile Include="rpcs3qt\nvidia_components_dialog.cpp">
+      <Filter>Gui\settings</Filter>
+    </ClCompile>
     <ClCompile Include="rpcs3qt\config_adapter.cpp">
       <Filter>Gui\settings</Filter>
     </ClCompile>
@@ -1587,6 +1590,9 @@
       <Filter>Gui\settings</Filter>
     </ClInclude>
     <ClInclude Include="rpcs3qt\nvidia_dlss_settings.h">
+      <Filter>Gui\settings</Filter>
+    </ClInclude>
+    <ClInclude Include="rpcs3qt\nvidia_components_dialog.h">
       <Filter>Gui\settings</Filter>
     </ClInclude>
     <ClInclude Include="rpcs3qt\auto_scroll_label.h">
