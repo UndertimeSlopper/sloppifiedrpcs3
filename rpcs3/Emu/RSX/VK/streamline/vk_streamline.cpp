@@ -235,6 +235,7 @@ namespace vk
 		std::vector<std::string> device_extensions;
 		VkPhysicalDeviceVulkan12Features features12{};
 		VkPhysicalDeviceVulkan13Features features13{};
+		VkPhysicalDeviceFeatures core_features{};
 		std::array<float, 64> priorities{};
 		sl::VulkanInfo vk_info{};
 
@@ -289,6 +290,13 @@ namespace vk
 			features2.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2;
 			features2.pNext = &supported12;
 			vkGetPhysicalDeviceFeatures2(gpu, &features2);
+
+			// The motion vector pass writes RG16F storage images (DESIGN.md D27)
+			if (!features2.features.shaderStorageImageExtendedFormats)
+			{
+				sl_log.notice("shaderStorageImageExtendedFormats is not supported");
+				return false;
+			}
 
 			std::vector<const char*> names12 = c_strings(out.req.features12);
 			out.features12 = sl::getVkPhysicalDeviceVulkan12Features(::size32(names12), names12.data());
@@ -417,6 +425,18 @@ namespace vk
 			for (const auto& name : device_extensions)
 			{
 				extensions.push_back(name.c_str());
+			}
+
+			// Core features: the renderer's set plus extended storage image formats for the motion vector pass
+			if (auto* features2 = find_in_chain(info.pNext, VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2))
+			{
+				reinterpret_cast<VkPhysicalDeviceFeatures2*>(features2)->features.shaderStorageImageExtendedFormats = VK_TRUE;
+			}
+			else
+			{
+				core_features = info.pEnabledFeatures ? *info.pEnabledFeatures : VkPhysicalDeviceFeatures{};
+				core_features.shaderStorageImageExtendedFormats = VK_TRUE;
+				info.pEnabledFeatures = &core_features;
 			}
 
 			// Vulkan 1.2 features: merged into the renderer's structure, or prepended when there is none

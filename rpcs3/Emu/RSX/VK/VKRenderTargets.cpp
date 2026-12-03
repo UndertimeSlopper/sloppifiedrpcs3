@@ -245,6 +245,62 @@ namespace vk
 		);
 	}
 
+	vk::viewable_image* surface_cache::find_scene_depth(u64 since_tag, u32 width, u32 height)
+	{
+		if (!m_depth_stencil_memory_range.valid() || !width || !height)
+		{
+			return nullptr;
+		}
+
+		const f64 target_aspect = f64(width) / height;
+		const u64 min_area = u64(width) * height / 4;
+
+		vk::viewable_image* best = nullptr;
+		f64 best_distance = 0.;
+		u64 best_tag = 0;
+
+		for (auto it = m_depth_stencil_storage.begin_range(m_depth_stencil_memory_range); it != m_depth_stencil_storage.end(); ++it)
+		{
+			vk::render_target* surface = it->second.get();
+			if (surface->last_use_tag <= since_tag || surface->dirty() || !surface->value)
+			{
+				continue;
+			}
+
+			vk::viewable_image* image = surface;
+			if (surface->samples() > 1)
+			{
+				// Only an up to date resolve target can be read without doing the resolve here
+				if (!surface->resolve_surface || (surface->msaa_flags & rsx::surface_state_flags::require_resolve))
+				{
+					continue;
+				}
+				image = surface->resolve_surface.get();
+			}
+
+			// Shadow maps (usually square) and small intermediate buffers are not the scene. The tolerance admits
+			// anamorphic targets such as 1024x720 or 960x720 behind a 16:9 display buffer.
+			const f64 aspect = f64(surface->template get_surface_width<rsx::surface_metrics::pixels>()) /
+				surface->template get_surface_height<rsx::surface_metrics::pixels>();
+			const f64 relative = aspect / target_aspect;
+			if (relative < 0.74 || relative > 1.34 || u64(surface->width()) * surface->height() < min_area)
+			{
+				continue;
+			}
+
+			// Closest in size wins, so a large shadow map does not beat the scene depth; ties go to the latest write
+			const f64 distance = std::abs(std::log(f64(surface->width()) / width)) + std::abs(std::log(f64(surface->height()) / height));
+			if (!best || distance < best_distance || (distance == best_distance && surface->last_use_tag > best_tag))
+			{
+				best = image;
+				best_distance = distance;
+				best_tag = surface->last_use_tag;
+			}
+		}
+
+		return best;
+	}
+
 	bool surface_cache::is_overallocated()
 	{
 		const auto surface_cache_vram_load = vmm_get_application_pool_usage(VMM_ALLOCATION_POOL_SURFACE_CACHE);

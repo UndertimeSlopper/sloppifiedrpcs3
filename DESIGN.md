@@ -69,9 +69,10 @@ Injected jitter needs draw classification inside shader generation; when the heu
 worse than no DLSS. `jitterOffset` is always zero.
 
 ### D3. Depth: heuristic surface-cache pick (D1) with constant-depth fallback
-A read-only query on the surface store picks the largest depth surface written in the current frame whose
-aspect matches the display region; it is resampled to the color input size. If nothing qualifies, a cleared
-depth image is tagged. A setting turns the heuristic off per game.
+A read-only query on the surface store picks the depth surface written in the current frame that is closest in
+size to the display region and has a compatible shape; it is resampled to the color input size. If nothing
+qualifies, a constant depth image is tagged. A setting turns the heuristic off per game. Details in D27; the
+first version of this note said "largest", which picks shadow maps (see D27).
 
 ### D4. Resolution: keep the user's `Resolution Scale`; the DLSS mode follows the actual ratio
 Changing the internal resolution behind the user's back would alter RSX surface scaling, which is core
@@ -264,6 +265,76 @@ effect at the next boot; switching them off, or changing the preset or the multi
 not, which would have left the Streamline gate (`HAVE_NVIDIA_STREAMLINE`) off in the renderer and on in
 `emucore`.
 
+### D27. Motion vectors and depth: implementation
+Code: `VK/streamline/vk_dlss_inputs.{h,cpp}`, shaders in `VK/streamline/shaders/`. Both inputs are plain Vulkan
+compute (RPCS3's `compute_task`) and run only when DLSS runs.
+
+Motion vectors (`vk::motion_estimator`), hierarchical block matching on the display stream:
+
+1. Luma of the colour region, box filtered to a working size of at most 960 pixels on the long side
+   (1280x720 works at 640x360, 4K at 960x540). Luma is taken from the display-encoded values; matching only
+   needs consistency between frames.
+2. A pyramid of up to five levels, halving each time, no level below 32 pixels.
+3. Coarse to fine, per level: a guided search, then a propagation pass.
+   - Cost: 5x5 block, sum of absolute differences after removing each block's mean, plus a quarter-weighted
+     mean difference. Fades and flicker shift the mean, not the pattern.
+   - Candidates: zero (5% cost discount, so static HUD and flat areas stay at zero), the guide vectors of the
+     3x3 neighbourhood from the coarser level, then a one-pixel refinement around the best. A distance penalty
+     (0.02 per pixel) pulls towards the coarse guide in flat areas.
+   - Coarsest level: exhaustive search of +-4 pixels around zero (128 pixels of motion at 720p). The previous
+     frame's flow only adds candidates there and does not anchor the penalty: where an object moved, it holds
+     the vectors of whatever was there before.
+   - Propagation: the same shader with the level's own result as guide, so a pixel can take a neighbour's
+     vector when it matches better. In the tests this removed most errors at moving edges.
+4. Sub-pixel refinement at the finest level with an equiangular line fit (lower mean error than a parabola on
+   absolute-difference costs). Exact matches skip it, so static content gets exactly zero, which DLSS needs for
+   a stable image.
+5. 3x3 component median, then a joint bilateral upsample to the colour input size: the four nearest vectors
+   weighted by position and by luma similarity to the full-resolution pixel (sigma 0.1), which keeps edges.
+
+Output: RG16F at colour input size, pixels, pointing from a pixel to where its content was in the previous frame
+(DLSS: `previous = current + mv`). C7 sets `mvecScale` to the reciprocal size. RG16F storage writes need
+`shaderStorageImageExtendedFormats`; the Streamline device hook enables it, and Streamline is turned off on a GPU
+without it (no RTX GPU lacks it). Zero vectors are written on the first frame, after a reset or a size change,
+and when the Motion Vectors setting is None.
+
+Tests: `VK/streamline/tests/motion_estimation_test.cpp` runs the shader chain with the same parameters on
+synthetic 1280x720 sequences (textured background, a moving object, a static HUD) on any Vulkan device, Mesa's
+software rasterizer included. Worst frame per case, mean endpoint error in pixels:
+
+| Case | Background | Object | HUD | Object pixels off by > 1 px |
+|---|---|---|---|---|
+| Pan (3.25, -1.5), object (-14, 6.5) | 0.26 | 0.16 | 0.14 | 0.01% |
+| Static background, object (40, -22) | 0.47 | 3.07 | 0.00 | 3.4% |
+| Pan with object and a brightness fade | 0.31 | 0.18 | 0.29 | 0% |
+| Static | 0 | 0 | 0 | 0% |
+| Everything pans (60, 8) | 7.0 | 0.01 | 12.3 | 0% |
+| Sub-pixel drift (0.3, -0.2) | 0.13 | 0.13 | 0.01 | 0% |
+
+The remaining errors are where no right answer exists or the blocks are ambiguous: the strip revealed at the
+frame edge by a fast pan, HUD borders over fast motion, and the leading edges of fast objects. Real game content
+(alpha effects, particles, repeating textures, dark scenes) is harder than these sequences; the Motion Vectors
+setting can drop a game to zero vectors. GPU cost is not measured yet: roughly 1,100 texel fetches per pixel
+at the working size for the finest level, about 20 dispatches per frame.
+
+Depth (`vk::scene_depth`, `vk::surface_cache::find_scene_depth`):
+
+- Candidates: depth surfaces written after the previous flip (a shared tag taken at each flip), initialized, not
+  spilled; multisampled surfaces only through an up-to-date resolve target, since resolving here would be a
+  write the renderer did not ask for.
+- Shape: aspect within 0.74 to 1.34 of the colour region, so square shadow maps drop out while anamorphic
+  targets (1024x720, 960x720 behind 16:9) stay; at least a quarter of the colour region's area.
+- Choice: closest in size to the colour region, ties to the latest write. Largest-wins would pick a 1024x1024 or
+  2048x2048 shadow map over a 720x576 or 640x480 scene depth whenever the aspect test lets it through.
+- Point sampled to the colour input size (never filtered), R32F. Without a candidate, or with Depth Source
+  None, a constant far-plane value is written.
+- The query is a read-only method on the Vulkan backend's surface cache; it reads tags and sizes and changes no
+  surface state. The depth image is read with a temporary layout change (`push_layout`/`pop_layout`), as the
+  FSR pass does for the display image.
+- Known gap: the surface store refreshes write tags lazily. A game that keeps the same targets bound across
+  flips without rebinding them would keep an old tag, its depth would not qualify, and DLSS would get the
+  constant.
+
 ## 4. Constraint overrides
 
 | Earlier constraint | Change | Reason |
@@ -324,5 +395,7 @@ that talks to Streamline or the driver needs a run on real hardware before it ca
 Tested here: the ZIP reader against archives written by Python's `zipfile` (stored, deflate, empty entries,
 ZIP64 with 70,001 entries, a flipped byte, truncation) under AddressSanitizer and UBSan; the license embedding
 round trip (generated literal hashes back to the pinned SHA-256); `pin_streamline.py` on a synthetic archive;
-the probe report parser (leading noise, wrong SDK, missing end line, out-of-range values, error reports).
-Not tested: the download, Authenticode and Streamline signature checks, and the install on Windows.
+the probe report parser (leading noise, wrong SDK, missing end line, out-of-range values, error reports);
+the motion vector shaders on Mesa's lavapipe with `VK/streamline/tests/run_motion_estimation_test.sh` (D27).
+Not tested: the download, Authenticode and Streamline signature checks, the install on Windows, the depth
+surface pick and the passes inside the renderer.

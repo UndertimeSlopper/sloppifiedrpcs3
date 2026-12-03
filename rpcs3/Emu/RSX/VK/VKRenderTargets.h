@@ -756,5 +756,10 @@ namespace vk
 		bool can_collapse_surface(const std::unique_ptr<vk::render_target>& surface, rsx::problem_severity severity) override;
 		bool handle_memory_pressure(vk::command_buffer& cmd, rsx::problem_severity severity) override;
 		void trim(vk::command_buffer& cmd, rsx::problem_severity memory_pressure);
+
+		// Read-only pick of the frame's scene depth for NVIDIA DLSS (DESIGN.md D27): of the initialized depth
+		// surfaces written after `since_tag`, the one closest in size to a `width` x `height` colour image.
+		// Returns the image to sample (the resolve target of a multisampled surface), or null.
+		vk::viewable_image* find_scene_depth(u64 since_tag, u32 width, u32 height);
 	};
 }
