@@ -1,5 +1,7 @@
 #pragma once
 
+#include "Emu/RSX/Streamline/sl_probe.h"
+
 #include <QString>
 
 #include <functional>
@@ -48,11 +50,29 @@ struct nvidia_dlss_settings
 	QString components_detail;
 	bool components_frame_generation = false;
 
-	// Called whenever the component state changes; the owner recomputes the context and calls update().
+	// What the GPUs support, from the cache first and then from "rpcs3 --nvidia-probe" (DESIGN.md D24).
+	enum class probe_state
+	{
+		idle,
+		running,
+		done,
+		failed,
+	};
+
+	probe_state probe = probe_state::idle;
+	nvidia_sl::capabilities capabilities;
+	bool capabilities_valid = false;
+	QString probe_error;
+
+	// Called whenever the component or capability state changes; the owner recomputes the context and calls update().
 	std::function<void()> on_changed;
 
 	// Verifies the installed components on a worker thread, then calls on_changed.
+	// Starts the capability probe when the components are installed and no probe ran in this session.
 	void refresh_components();
+
+	// Runs the capability probe in a child process.
+	void start_probe();
 
 	struct context
 	{

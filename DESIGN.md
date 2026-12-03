@@ -203,6 +203,29 @@ platforms; on anything but x64 Windows it reduces to stubs reporting "unsupporte
 because the release ships x64 binaries only. The settings group verifies the install on a worker thread so
 opening the settings dialog does not wait on hashing about 150 MB.
 
+### D24. Probe report, cache and when the probe runs
+The probe (D14) is `rpcs3 --nvidia-probe`, handled in `run_rpcs3()` before the single-instance lock so it works
+while RPCS3 is open. It verifies and loads the components exactly as the renderer does (`library::load`), so a
+tampered file fails here too. Then it creates a bare Vulkan 1.1 instance through the system `vulkan-1.dll`,
+enumerates every adapter and calls `slIsFeatureSupported` for DLSS and DLSS-G with each adapter's LUID
+(`VkPhysicalDeviceIDProperties`), falling back to the `VkPhysicalDevice` handle when no LUID is reported. Driver
+requirements come from `slGetFeatureRequirements`. The report is plain tab-separated text on stdout, framed by a
+magic line, the SDK version and an `end` line; anything else is a failed probe. A crash in the child ends it
+quietly (no Windows error box, no RPCS3 fatal error dialog), and the parent kills it after 30 seconds.
+
+The settings group shows the cached result (`capabilities.txt` in the components folder) at once and runs the
+probe once per RPCS3 session, or again when there is no cache. Installing deletes the cache. Adapters are matched
+by Vulkan device name, which is what the adapter list and the config store; two identical GPUs share one entry,
+which is harmless because their answers are the same. The renderer gets the same answer from Streamline at
+startup and falls back if it disagrees, so a stale cache can only mislabel the options, not break a game.
+
+### D25. Frame generation multiplier before it is measured
+`DLSSGState::numFramesToGenerateMax` is the authoritative limit but needs a created device and a swapchain, so
+the probe cannot read it. Until the renderer has measured it, the limit comes from the GPU generation: NVIDIA PCI
+device IDs from `0x2B00` (Blackwell, GeForce RTX 50) get 6x, older supported GPUs 2x. When the renderer reads the
+real value it records it for that adapter and driver version (`record_frame_generation_limit`); a new probe keeps
+measured values unless the driver changed. A wrong guess is clamped at runtime to what DLSS-G reports.
+
 ## 4. Constraint overrides
 
 | Earlier constraint | Change | Reason |
@@ -246,7 +269,8 @@ Checks in order; each failure greys out the options and shows the reason:
 5. Probe result: `eErrorDriverOutOfDate` (with the required driver version), `eErrorOSOutOfDate`,
    `eErrorOSDisabledHWS` (frame generation needs hardware-accelerated GPU scheduling),
    `eErrorAdapterNotSupported`, `eErrorNoSupportedAdapterFound`.
-6. Frame generation multipliers are limited by `DLSSGState::numFramesToGenerateMax` at runtime.
+6. Frame generation multipliers: up to the measured `DLSSGState::numFramesToGenerateMax`, or the GPU generation
+   estimate until it is measured (D25). Higher entries stay in the list but cannot be picked.
 
 NVIDIA's stated support, used in tooltips only (Streamline's answer decides): Super Resolution on all GeForce
 RTX (Turing and newer); Frame Generation on RTX 40 and RTX 50; Multi Frame Generation on RTX 50, up to 6x
@@ -261,5 +285,6 @@ that talks to Streamline or the driver needs a run on real hardware before it ca
 
 Tested here: the ZIP reader against archives written by Python's `zipfile` (stored, deflate, empty entries,
 ZIP64 with 70,001 entries, a flipped byte, truncation) under AddressSanitizer and UBSan; the license embedding
-round trip (generated literal hashes back to the pinned SHA-256); `pin_streamline.py` on a synthetic archive.
+round trip (generated literal hashes back to the pinned SHA-256); `pin_streamline.py` on a synthetic archive;
+the probe report parser (leading noise, wrong SDK, missing end line, out-of-range values, error reports).
 Not tested: the download, Authenticode and Streamline signature checks, and the install on Windows.
