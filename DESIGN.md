@@ -1,0 +1,206 @@
+# NVIDIA DLSS Super Resolution and Frame Generation (Vulkan, Windows)
+
+This file is the design record for DLSS support in this fork: what the emulator can feed DLSS, what was
+chosen, why, and which earlier constraints were changed along the way. New decisions are appended to the
+decision log (section 3) as they are made.
+
+## 1. Fixed constraints
+
+These are not up for change:
+
+- No NVIDIA binaries (`nvngx_*.dll`, `sl.*.dll`, import libraries) in the repository, the build output, CI
+  artifacts or installers.
+- Downloaded DLLs come only from official NVIDIA sources and must pass SHA-256 and NVIDIA Authenticode checks
+  before they are loaded.
+- The user accepts NVIDIA's license before anything is downloaded.
+
+## 2. Background: what the present path can supply
+
+`VKGSRender::present_frame` (`rpcs3/Emu/RSX/VK/VKPresent.cpp`) resolves the flipped display buffer into
+`image_to_flip`, a `vk::viewable_image` at internal resolution (PS3 output size times `Resolution Scale`). It is
+the game's final image: post-processed, tonemapped, LDR, with the game HUD drawn into it. After that comes the
+optional `vk::upscaler`, the video-out calibration pass, and RPCS3's own overlays, drawn onto the swapchain
+image at window size.
+
+| Input | DLSS SR | DLSS-G | Available in RPCS3 |
+|---|---|---|---|
+| Color at render res | required | taken from the swapchain | Yes: `image_to_flip`. Contains the game HUD and all post effects. Some games already upscale a sub-720p 3D render before display; DLSS then sees the upscaled image. |
+| Depth | required | required | Partly. The surface cache holds the depth surfaces bound during the frame. The scene depth is normally the largest depth surface written that frame, but it was bound with a different color target than the display buffer and can differ in size or offset. Frames composited on SPU or CPU have no GPU depth. |
+| Motion vectors | required | required | No. RSX has no objects or cameras; vertex constants are opaque registers. |
+| Jitter offset | needed for full quality | n/a | No. |
+| Camera matrices | optional | required constants | No. Layout is per game, usually one combined WVP per object. |
+| HUD-less color | n/a | strongly recommended | No for the game HUD. |
+| UI color/alpha | n/a | strongly recommended | Yes for RPCS3's own overlays (performance overlay, notifications, native UI). |
+| Frame boundaries | required | required | Yes: flips. |
+
+Options considered for the missing inputs:
+
+- Motion vectors
+  - M0 zero vectors: free; anything that moves ghosts or smears.
+  - M1 image-space optical flow on the display stream with own compute shaders: vendor neutral, no extra
+    queues, no RSX changes. Describes the apparent motion of composited pixels, which is what an image-space
+    pass needs. Fails on disocclusions, transparency, low texture, repeated patterns, fades, HUD over moving
+    scenery.
+  - M2 `VK_NV_optical_flow`: hardware flow, needs a dedicated queue family; generation coverage unverified.
+  - M3 per-draw vectors (re-run vertex programs with last frame's constants into an extra attachment):
+    accurate, but needs draw matching, previous vertex data, an extra MRT on every scene pass and decompiler
+    changes. Lives in RSX core.
+  - M4 per-game camera recovery plus depth reprojection: camera motion only, per-game work.
+- Jitter
+  - J0 none: DLSS still reconstructs edges and stabilizes over time, but a static scene gains no sub-pixel samples.
+  - J1 sub-pixel offset injected in the host vertex program epilogue for draws that look like scene draws:
+    real detail gain, but changes shader generation, blurs misclassified post-process quads, shimmers shadow
+    passes, shakes depth-tested HUDs.
+- Depth
+  - D0 constant depth image.
+  - D1 heuristic pick from the surface cache with a fallback to D0.
+- HUD: the game HUD cannot be separated in the present path. RPCS3's own overlays can.
+
+## 3. Decision log
+
+### D1. Motion vectors: image-space optical flow (M1), zero vectors as fallback
+M1 is the only option that works for every game without touching RSX and without per-game data. M3 would be
+more accurate but would put DLSS-specific changes into the draw path and the shader decompiler. M2 stays
+possible later behind the same interface. The source is a setting (`Optical flow` / `None`) so a game where
+flow misbehaves can drop to zero vectors.
+
+### D2. No jitter (J0)
+Injected jitter needs draw classification inside shader generation; when the heuristic is wrong the result is
+worse than no DLSS. `jitterOffset` is always zero.
+
+### D3. Depth: heuristic surface-cache pick (D1) with constant-depth fallback
+A read-only query on the surface store picks the largest depth surface written in the current frame whose
+aspect matches the display region; it is resampled to the color input size. If nothing qualifies, a cleared
+depth image is tagged. A setting turns the heuristic off per game.
+
+### D4. Resolution: keep the user's `Resolution Scale`; the DLSS mode follows the actual ratio
+Changing the internal resolution behind the user's back would alter RSX surface scaling, which is core
+behavior. DLSS runs from the internal resolution to `min(output rect, 3 x input)`; the existing calibration or
+blit pass covers any remaining stretch, and a ratio below 1 runs DLAA followed by the existing downscale. The
+mode (DLAA, Quality, Balanced, Performance, Ultra Performance) is picked from the ratio so the default preset
+for that ratio applies.
+
+### D5. Presets
+`Automatic` uses what Streamline 2.14.16 documents as defaults: K for DLAA/Quality/Balanced, M for
+Performance, L for Ultra Performance. Overrides offered: J, K, L, M. A-D are removed upstream, E/F are
+deprecated, G-I and N-O revert to default, so none of those are offered.
+
+### D6. Streamline in manual-hooking mode, loaded dynamically
+`sl.interposer.dll` is loaded with `LoadLibraryExW` and a full path; every entry point comes from
+`GetProcAddress`, feature functions from `slGetFeatureFunction`. No import library is needed or used.
+RPCS3 keeps creating its own instance and device and adds what `slGetFeatureRequirements` asks for, then calls
+`slSetVulkanInfo`. Only the functions Streamline must intercept (swapchain, present, acquire, device wait idle,
+surface create/destroy) go through its proxies, and only while Streamline is active.
+
+### D7. Over-the-air updates off
+Streamline enables `eAllowOTA | eLoadDownloadedPlugins` by default. Both are cleared so only the verified,
+pinned DLLs are ever loaded by us. A driver-level override set in the NVIDIA App is outside our control.
+
+### D8. Vendored headers: the needed Streamline headers, MIT
+See section 5. The two headers without an inline notice (`sl_appidentity.h`, `sl_device_wrappers.h`) are
+covered by the repository-wide MIT `license.txt`, which carves out only `sl_nvperf.*`. `sl.h` includes both.
+
+### D9. License text is embedded in the source tree, not fetched
+The fixed constraint is that the user accepts before anything is downloaded. Fetching the license text first
+would itself be a download, so the NVIDIA RTX SDKs License (from `NVIDIA/DLSS` at the pinned commit) and the
+Streamline license are compiled in as text. Both are legal notices, not binaries. If the downloaded archive
+ships license files that differ from what was shown, they are shown before installation and installation
+stops unless the user accepts them too.
+
+### D10. Install location: `%LOCALAPPDATA%\RPCS3\nvidia\streamline-<version>\`
+Overrides the earlier "RPCS3 data dir" wording: on Windows RPCS3's config and data directories default to the
+executable's folder, which is the install directory. `%LOCALAPPDATA%` is per-user, outside the install folder,
+and keeps NVIDIA binaries out of an RPCS3 folder that someone zips and shares.
+
+### D11. Integrity model when per-file hashes cannot be pinned in source
+The release archive's SHA-256 is pinned in source and checked before anything is extracted. The per-DLL
+SHA-256 values could not be computed while writing this code (the build environment cannot download the
+archive). So:
+1. A compile-time table holds per-file pins; `scripts/nvidia/pin_streamline.py` fills it from a downloaded
+   archive. When an entry is present it is authoritative at install and at load.
+2. At install, the SHA-256 of every extracted DLL is recorded in a manifest next to the files. The values come
+   from an archive whose hash matched the compile-time pin.
+3. At every load, each DLL's SHA-256 must match the manifest (and the compile-time pin if present), and its
+   Authenticode signature must verify and name NVIDIA Corporation as signer. `sl.*.dll` additionally pass
+   Streamline's own NVIDIA-key check on the nested signature.
+Someone with write access to the user profile could replace both a DLL and the manifest, but would still need
+an NVIDIA-signed DLL that passes Streamline's key check; that same person can already replace `rpcs3.exe`.
+
+### D12. No certificate revocation check
+Hashes are pinned, so a revoked-but-valid signature cannot attach to a file we would accept anyway, and online
+revocation checks fail offline. `WTD_REVOKE_NONE`, matching Streamline's own helper.
+
+### D13. Files are held open from verification until unload
+Each DLL is opened without `FILE_SHARE_WRITE` and `FILE_SHARE_DELETE` before hashing and stays open until
+Streamline is shut down, so nothing can swap a file between the check and the load by Streamline or NGX.
+The install folder may contain only the expected files; anything else (for example an extra `sl.*.dll`
+that Streamline might pick up) makes verification fail.
+
+### D14. Capability probe runs in a child process
+`rpcs3.exe --nvidia-probe` loads Streamline and asks `slIsFeatureSupported` for the selected adapter. Driver
+code runs in that process, so a crash or hang there only greys out the options. Results are cached per adapter
+name and driver version.
+
+### D15. New Qt code avoids `Q_OBJECT`
+The MSBuild projects list moc outputs per configuration by hand. The new dialog uses lambdas and existing
+signals only, so it needs no moc entries.
+
+### D16. Scene cuts
+`reset` is set on the first frame, on output size changes, after the swapchain is rebuilt and when the
+motion-vector source changes. DLSS's own history rejection and DLSS-G's built-in scene change detection handle
+cuts inside a game.
+
+## 4. Constraint overrides
+
+| Earlier constraint | Change | Reason |
+|---|---|---|
+| Store components in the user's RPCS3 data dir | `%LOCALAPPDATA%\RPCS3\nvidia\` (D10) | On Windows the RPCS3 data dir is the install dir by default; the stronger requirement was "not the install dir". |
+| Pin per-file SHA-256 in source | Archive hash pinned; per-file hashes pinned when available, otherwise taken from the verified archive at install and enforced at every load (D11) | Per-file hashes could not be computed in the development environment. Every DLL is still SHA-256 and Authenticode checked before loading, which is the fixed constraint. |
+
+## 5. License findings
+
+- Streamline repository (`NVIDIA-RTX/Streamline` at `625db07d`): `license.txt` is MIT for the repository,
+  except `sl_nvperf.h` and `sl_nvperf.dll`, which fall under the proprietary Nsight Perf SDK license. 21 of the
+  24 headers carry the MIT notice inline; `sl_appidentity.h` and `sl_device_wrappers.h` have no notice and fall
+  under the repository license; `sl_nvperf.h` is not vendored. MIT is compatible with GPL-2.0.
+- Import libraries: none needed and none exist in the repository since Streamline 2.7.32.
+- DLSS SDK headers (`nvsdk_ngx*.h`) and every DLL in the Streamline release archive fall under the NVIDIA RTX
+  SDKs License. It bars use that would put the SDK under an open-source license (4.e) and standalone
+  redistribution (4.b), asks for NVIDIA attribution in applications that incorporate the DLSS SDK (supplement
+  7.1(b)) and lets NVIDIA push over-the-air updates (6.1). It is not GPL-compatible. Nothing from it is vendored
+  or redistributed; the user downloads it from NVIDIA after accepting. The license is written for developers;
+  whether an end user's acceptance in this flow satisfies NVIDIA is a legal question this design does not settle.
+
+## 6. Pins
+
+| Item | Value |
+|---|---|
+| Streamline SDK | 2.14.16, commit `625db07d4bca5abc67d781c42af7e7fb0761f1b6` |
+| Release archive | `https://github.com/NVIDIA-RTX/Streamline/releases/download/v2.14.16/streamline-sdk-v2.14.16.zip` (263 MB) |
+| Archive SHA-256 (as listed by GitHub) | `32041e51db0cab709a271b72a352281b690c2abbd669a827809401a5dd23956b` |
+| RTX SDKs License text | `NVIDIA/DLSS` commit `9981c6350dc58c0ce21f024fd65e31e851c31689`, `LICENSE.txt`, SHA-256 `d4216e39ebef5f9b50a6712ebb37beeb5379862a67733a9999c651f21592aaf0` |
+| Streamline license text | SHA-256 `7b6f23e7d6f3ad6292f9308d2b42cdc3d82ae4e9b2abb55f230279d83bedd43d` |
+
+## 7. Gating
+
+Checks in order; each failure greys out the options and shows the reason:
+
+1. Non-Windows build: the group is hidden and the code compiles to stubs.
+2. Renderer is not Vulkan.
+3. Components missing or failing verification: reason plus the download button.
+4. Selected adapter is not NVIDIA (vendor `0x10DE`).
+5. Probe result: `eErrorDriverOutOfDate` (with the required driver version), `eErrorOSOutOfDate`,
+   `eErrorOSDisabledHWS` (frame generation needs hardware-accelerated GPU scheduling),
+   `eErrorAdapterNotSupported`, `eErrorNoSupportedAdapterFound`.
+6. Frame generation multipliers are limited by `DLSSGState::numFramesToGenerateMax` at runtime.
+
+NVIDIA's stated support, used in tooltips only (Streamline's answer decides): Super Resolution on all GeForce
+RTX (Turing and newer); Frame Generation on RTX 40 and RTX 50; Multi Frame Generation on RTX 50, up to 6x
+(`numFramesToGenerateMax = 5`). Dynamic Multi Frame Generation is D3D12-only in Streamline 2.14.16 and is not
+offered.
+
+## 8. Testing status
+
+The development environment has no MSVC, no Qt and no NVIDIA GPU. Windows-only code is compile-checked with a
+MinGW cross compiler and shaders with `glslangValidator`; Windows CI builds the MSVC target. Everything that
+talks to Streamline or the driver needs a run on real hardware before it can be called working.

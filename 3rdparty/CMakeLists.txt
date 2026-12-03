@@ -50,6 +50,13 @@ else()
 	add_library(3rdparty::vulkanmemoryallocator ALIAS 3rdparty_vulkanmemoryallocator)
 endif()
 
+# NVIDIA Streamline public headers (MIT). Runtime DLLs are never bundled; see DESIGN.md.
+add_library(3rdparty_streamline INTERFACE)
+if (WIN32)
+	target_include_directories(3rdparty_streamline SYSTEM INTERFACE streamline/include)
+endif()
+add_library(3rdparty::streamline ALIAS 3rdparty_streamline)
+
 # libusb
 if(CMAKE_SYSTEM_NAME MATCHES "DragonFly|FreeBSD")
 	pkg_check_modules(LIBUSB REQUIRED IMPORTED_TARGET libusb-1.0>=1.0 )
