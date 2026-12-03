@@ -1360,6 +1360,12 @@
     <ClCompile Include="Emu\RSX\Streamline\sl_components.cpp">
       <Filter>Emu\GPU\RSX\Streamline</Filter>
     </ClCompile>
+    <ClCompile Include="Emu\RSX\Streamline\sl_loader.cpp">
+      <Filter>Emu\GPU\RSX\Streamline</Filter>
+    </ClCompile>
+    <ClCompile Include="Emu\RSX\Streamline\sl_probe.cpp">
+      <Filter>Emu\GPU\RSX\Streamline</Filter>
+    </ClCompile>
     <ClCompile Include="Emu\RSX\Streamline\sl_verify.cpp">
       <Filter>Emu\GPU\RSX\Streamline</Filter>
     </ClCompile>
@@ -2907,7 +2913,13 @@
     <ClInclude Include="Emu\RSX\Streamline\sl_components.h">
       <Filter>Emu\GPU\RSX\Streamline</Filter>
     </ClInclude>
+    <ClInclude Include="Emu\RSX\Streamline\sl_loader.h">
+      <Filter>Emu\GPU\RSX\Streamline</Filter>
+    </ClInclude>
     <ClInclude Include="Emu\RSX\Streamline\sl_pins.h">
+      <Filter>Emu\GPU\RSX\Streamline</Filter>
+    </ClInclude>
+    <ClInclude Include="Emu\RSX\Streamline\sl_probe.h">
       <Filter>Emu\GPU\RSX\Streamline</Filter>
     </ClInclude>
     <ClInclude Include="Emu\RSX\Streamline\sl_verify.h">

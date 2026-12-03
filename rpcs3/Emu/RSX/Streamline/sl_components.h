@@ -12,10 +12,10 @@
 // NVIDIA Streamline components: the pinned release, license acceptance, verification of the download,
 // installation, and verification before every load. See DESIGN.md (D9 to D13).
 //
-// Only x64 Windows builds can use Streamline. Everything else compiles this API to stubs that report
-// install_state::unsupported.
+// Only x64 Windows builds with Vulkan can use Streamline. Everything else compiles this API to stubs that
+// report install_state::unsupported.
 
-#if defined(_WIN32) && (defined(_M_X64) || defined(__x86_64__)) && !defined(_M_ARM64EC)
+#if defined(_WIN32) && (defined(_M_X64) || defined(__x86_64__)) && !defined(_M_ARM64EC) && defined(HAVE_VULKAN)
 #define HAVE_NVIDIA_STREAMLINE 1
 #endif
 
@@ -33,6 +33,9 @@ namespace nvidia_sl
 
 	bool is_license_accepted();
 	bool record_license_acceptance(std::string& error);
+
+	// %LOCALAPPDATA%\RPCS3\nvidia in UTF-8; empty where unsupported.
+	std::string root_directory();
 
 	std::string_view sdk_version();
 	std::string_view archive_url();

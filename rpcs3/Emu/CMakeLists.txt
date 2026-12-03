@@ -598,6 +598,8 @@ target_sources(rpcs3_emu PRIVATE
     RSX/RSXThread.cpp
     RSX/RSXZCULL.cpp
     RSX/Streamline/sl_components.cpp
+    RSX/Streamline/sl_loader.cpp
+    RSX/Streamline/sl_probe.cpp
     RSX/Streamline/sl_verify.cpp
     RSX/Streamline/sl_zip.cpp
     RSX/rsx_methods.cpp

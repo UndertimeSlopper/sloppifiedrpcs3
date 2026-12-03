@@ -206,6 +206,8 @@
     <ClCompile Include="Emu\RSX\RSXDisAsm.cpp" />
     <ClCompile Include="Emu\RSX\RSXZCULL.cpp" />
     <ClCompile Include="Emu\RSX\Streamline\sl_components.cpp" />
+    <ClCompile Include="Emu\RSX\Streamline\sl_loader.cpp" />
+    <ClCompile Include="Emu\RSX\Streamline\sl_probe.cpp" />
     <ClCompile Include="Emu\RSX\Streamline\sl_verify.cpp" />
     <ClCompile Include="Emu\RSX\Streamline\sl_zip.cpp" />
     <ClCompile Include="Emu\RSX\rsx_vertex_data.cpp" />
@@ -846,7 +848,9 @@
     <ClInclude Include="Emu\RSX\RSXDisAsm.h" />
     <ClInclude Include="Emu\RSX\RSXZCULL.h" />
     <ClInclude Include="Emu\RSX\Streamline\sl_components.h" />
+    <ClInclude Include="Emu\RSX\Streamline\sl_loader.h" />
     <ClInclude Include="Emu\RSX\Streamline\sl_pins.h" />
+    <ClInclude Include="Emu\RSX\Streamline\sl_probe.h" />
     <ClInclude Include="Emu\RSX\Streamline\sl_verify.h" />
     <ClInclude Include="Emu\RSX\Streamline\sl_zip.h" />
     <ClInclude Include="Emu\savestate_utils.hpp" />

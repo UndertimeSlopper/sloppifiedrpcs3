@@ -28,6 +28,7 @@
 #include "util/console.h"
 #include "util/asm.hpp"
 #include "Crypto/decrypt_binaries.h"
+#include "Emu/RSX/Streamline/sl_probe.h"
 #ifdef _WIN32
 #include "module_verifier.hpp"
 #include "util/dyn_lib.hpp"
@@ -606,6 +607,13 @@ int run_rpcs3(int argc, char** argv)
 
 		s_is_error_launch = true;
 		report_fatal_error(error);
+	}
+
+	// Child process of the settings dialog: query NVIDIA Streamline support and exit (DESIGN.md D24).
+	// Runs before the instance lock so it works while RPCS3 is open.
+	if (find_arg(nvidia_sl::probe_argument, qt_argv) != -1)
+	{
+		return nvidia_sl::run_probe_process();
 	}
 
 	const std::string lock_name = fs::get_cache_dir() + "RPCS3.buf";

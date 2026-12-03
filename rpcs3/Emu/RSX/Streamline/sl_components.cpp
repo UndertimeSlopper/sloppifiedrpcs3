@@ -67,6 +67,7 @@ namespace nvidia_sl
 
 #ifndef HAVE_NVIDIA_STREAMLINE
 
+	std::string root_directory() { return {}; }
 	bool is_license_accepted() { return false; }
 	bool record_license_acceptance(std::string& error) { error = "Not supported on this platform"; return false; }
 	status query_status() { return { install_state::unsupported, "NVIDIA DLSS needs the x64 Windows build.", {}, false }; }
@@ -381,6 +382,11 @@ namespace nvidia_sl
 			const usz slash = path.find('/');
 			return slash != umax && slash > 0 && path.substr(slash + 1) == want;
 		}
+	}
+
+	std::string root_directory()
+	{
+		return to_utf8(root_dir());
 	}
 
 	bool is_license_accepted()
@@ -701,6 +707,9 @@ namespace nvidia_sl
 		}
 
 		staged->staging_dir.clear();
+
+		// Capabilities were probed against the previous files
+		DeleteFileW((root + L"\\capabilities.txt").c_str());
 
 		// Remove leftovers: the previous install, other versions, abandoned staging folders
 		WIN32_FIND_DATAW fd{};
