@@ -100,6 +100,11 @@ pinned DLLs are ever loaded by us. A driver-level override set in the NVIDIA App
 ### D8. Vendored headers: the needed Streamline headers, MIT
 See section 5. The two headers without an inline notice (`sl_appidentity.h`, `sl_device_wrappers.h`) are
 covered by the repository-wide MIT `license.txt`, which carves out only `sl_nvperf.*`. `sl.h` includes both.
+One header is patched: `sl_pcl.h` in 2.14.16 aliases `std::to_underlying` with `using to_underlying =
+std::to_underlying;` when `__cplusplus == 202302L`. That line is ill-formed; MSVC (`__cplusplus` 199711L) and
+GCC 13 (202100L) skip it, Clang 23 in C++23 mode fails on it (the Windows Clang CI build). It is now a
+using-declaration, with `<utility>` included. The MIT license allows the change; `3rdparty/streamline/README.md`
+lists it.
 
 ### D9. License text is embedded in the source tree, not fetched
 The fixed constraint is that the user accepts before anything is downloaded. Fetching the license text first

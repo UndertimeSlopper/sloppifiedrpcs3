@@ -23,6 +23,7 @@
 #pragma once
 
 #include <cassert>
+#include <utility> // RPCS3: for std::to_underlying, see below
 
 #include "sl.h"
 
@@ -88,7 +89,9 @@ enum class PCLMarker: uint32_t
 
 // c++23 has to_underlying implementation
 #if __cplusplus == 202302L
-using to_underlying = std::to_underlying;
+// RPCS3: upstream has `using to_underlying = std::to_underlying;`, which does not compile (std::to_underlying is a
+// function template). MSVC and GCC 13 never take this branch; Clang in C++23 mode does.
+using std::to_underlying;
 #else
 // Return `enum class` member as value of underlying type (i.e. an int).  Basically same as:
 // static_cast<std::underlying_type_t<decltype(value)>>(value);
