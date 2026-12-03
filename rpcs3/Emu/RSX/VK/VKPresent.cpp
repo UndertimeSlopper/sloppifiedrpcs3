@@ -133,7 +133,8 @@ bool VKGSRender::reinitialize_swapchain()
 
 	if (m_dlss_fg)
 	{
-		m_dlss_fg->after_swapchain_change(m_swapchain->get_swap_image_count(), { m_swapchain_dims.width, m_swapchain_dims.height }, m_swapchain->get_surface_format());
+		m_dlss_fg->after_swapchain_change(m_swapchain->get_swap_image_count(), { m_swapchain_dims.width, m_swapchain_dims.height },
+			m_swapchain->get_surface_format(), m_swapchain->images_readable());
 	}
 
 	// Re-initialize CPU frame contexts
@@ -310,6 +311,7 @@ void VKGSRender::frame_context_cleanup(vk::frame_context_t *ctx)
 		if (overlay_manager && overlay_manager->has_dirty())
 		{
 			auto ui_renderer = vk::get_overlay_pass<vk::ui_overlay_renderer>();
+			auto coverage_renderer = m_dlss_fg ? vk::get_overlay_pass<vk::ui_overlay_coverage_renderer>() : nullptr;
 			overlay_manager->lock_shared();
 
 			std::vector<u32> uids_to_dispose;
@@ -318,6 +320,10 @@ void VKGSRender::frame_context_cleanup(vk::frame_context_t *ctx)
 			for (const auto& view : overlay_manager->get_dirty())
 			{
 				ui_renderer->remove_temp_resources(view->uid);
+				if (coverage_renderer)
+				{
+					coverage_renderer->remove_temp_resources(view->uid);
+				}
 				uids_to_dispose.push_back(view->uid);
 			}
 
@@ -741,12 +747,16 @@ bool VKGSRender::present_frame(const rsx::display_flip_info_t& info)
 	const bool user_is_recording = (g_recording_mode != recording_mode::stopped && m_frame->can_consume_frame());
 	const bool need_media_capture = user_asked_for_screenshot || user_is_recording;
 
-	const auto render_overlays = [&](vk::framebuffer_holder* fbo, const areau& area)
+	const auto render_overlays = [&](vk::framebuffer_holder* fbo, const areau& area, vk::ui_overlay_renderer* ui_renderer = nullptr)
 	{
 		if (!has_overlay) return;
 
+		if (!ui_renderer)
+		{
+			ui_renderer = vk::get_overlay_pass<vk::ui_overlay_renderer>();
+		}
+
 		// Lock to avoid modification during run-update chain
-		auto ui_renderer = vk::get_overlay_pass<vk::ui_overlay_renderer>();
 		std::lock_guard lock(*overlay_manager);
 
 		const areau display_area = {0, 0, static_cast<u32>(m_swapchain_dims.width), static_cast<u32>(m_swapchain_dims.height)};
@@ -987,6 +997,15 @@ bool VKGSRender::present_frame(const rsx::display_flip_info_t& info)
 		}
 	}
 
+	// DLSS Frame Generation recomposes RPCS3's overlays over the generated frames (DESIGN.md D32): the image without
+	// them, then the overlays alone
+	vk::viewable_image* dlss_ui_target = nullptr;
+	if (m_dlss_fg && m_dlss_fg->ui_wanted(dlss_fg_inputs))
+	{
+		m_dlss_fg->capture_hudless(*m_current_command_buffer, target_image, target_layout);
+		dlss_ui_target = m_dlss_fg->prepare_ui(*m_current_command_buffer);
+	}
+
 	if (g_cfg.video.debug_overlay || has_overlay)
 	{
 		if (target_layout != VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL)
@@ -1019,6 +1038,15 @@ bool VKGSRender::present_frame(const rsx::display_flip_info_t& info)
 		direct_fbo->add_ref();
 
 		render_overlays(direct_fbo, areau(aspect_ratio));
+
+		if (dlss_ui_target && has_overlay)
+		{
+			auto ui_fbo = vk::get_framebuffer(*m_device, m_swapchain_dims.width, m_swapchain_dims.height, VK_FALSE, single_target_pass,
+				dlss_ui_target->format(), dlss_ui_target->value);
+			ui_fbo->add_ref();
+			render_overlays(ui_fbo, areau(aspect_ratio), vk::get_overlay_pass<vk::ui_overlay_coverage_renderer>());
+			ui_fbo->release();
+		}
 
 		if (g_cfg.video.debug_overlay && res())
 		{

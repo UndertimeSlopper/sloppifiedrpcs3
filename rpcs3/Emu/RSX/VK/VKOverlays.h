@@ -174,6 +174,13 @@ namespace vk
 				vk::data_heap& upload_heap, rsx::overlays::overlay& ui);
 	};
 
+	// The same overlays drawn alone into a cleared image for DLSS Frame Generation (DESIGN.md D32): colour ends up
+	// premultiplied by alpha and alpha accumulates as coverage, where the plain renderer keeps the target's alpha.
+	struct ui_overlay_coverage_renderer final : public ui_overlay_renderer
+	{
+		ui_overlay_coverage_renderer();
+	};
+
 	struct attachment_clear_pass : public overlay_pass
 	{
 		color4f clear_color = { 0.f, 0.f, 0.f, 0.f };

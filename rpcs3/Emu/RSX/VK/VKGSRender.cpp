@@ -504,7 +504,8 @@ VKGSRender::VKGSRender(rsx::context* ctx, rsx::display_output* output) noexcept 
 	}
 	else if (m_dlss_fg)
 	{
-		m_dlss_fg->after_swapchain_change(m_swapchain->get_swap_image_count(), { m_swapchain_dims.width, m_swapchain_dims.height }, m_swapchain->get_surface_format());
+		m_dlss_fg->after_swapchain_change(m_swapchain->get_swap_image_count(), { m_swapchain_dims.width, m_swapchain_dims.height },
+			m_swapchain->get_surface_format(), m_swapchain->images_readable());
 	}
 
 	// create command buffer...

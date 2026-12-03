@@ -44,7 +44,8 @@ namespace vk
 		u32 m_width = 0;
 		u32 m_height = 0;
 		VkFormat m_surface_format = VK_FORMAT_B8G8R8A8_UNORM;
-		bool m_vsync_disallowed = false;
+		bool m_frame_generation_mode = false;
+		bool m_images_readable = false;
 
 		virtual void init_swapchain_images(render_device& dev, u32 count) = 0;
 
@@ -76,11 +77,17 @@ namespace vk
 			return init();
 		}
 
-		// For the next init(): choose the present mode as if vsync were off. DLSS Frame Generation on Vulkan does
-		// not support vsync (DESIGN.md D31).
-		void set_vsync_disallowed(bool disallowed)
+		// For the next init(), with DLSS Frame Generation: choose the present mode as if vsync were off, which Vulkan
+		// DLSS-G needs (DESIGN.md D31), and make the images copyable when the surface allows it (D32).
+		void set_frame_generation_mode(bool enabled)
 		{
-			m_vsync_disallowed = disallowed;
+			m_frame_generation_mode = enabled;
+		}
+
+		// Whether the images of the current swapchain can be a transfer source
+		bool images_readable() const
+		{
+			return m_images_readable;
 		}
 
 		const vk::render_device& get_device()

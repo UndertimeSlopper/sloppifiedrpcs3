@@ -463,10 +463,37 @@ its graphics queue (`render_device` requires graphics and present to be the same
 frame's motion and depth passes run there, so the inputs are not overwritten while DLSS-G reads them and no
 fence wait is needed. The faster mode that blocks no queue would need that wait and is not used.
 
-RPCS3's own overlays (performance overlay, notifications, native UI) are part of the presented image and get
-interpolated with it; D32 covers them.
+RPCS3's own overlays (performance overlay, notifications, native UI) are part of the presented image; D32 keeps
+them out of the interpolation.
 
 Three failed option or tag calls in a row turn frame generation off for the session.
+
+### D32. RPCS3's overlays under frame generation
+RPCS3 draws its own overlays (performance overlay, notifications, trophy pop-ups, the native home menu and
+dialogs) into the presented image after the game. Interpolated together with the game they would smear wherever
+the game moves under them. DLSS-G can recompose a UI over the generated frames when it gets the image without
+the UI (HUD-less) and the UI alone (colour premultiplied by alpha, plus alpha).
+
+- HUD-less: once the game image (upscaled and calibrated) is in the swapchain image and before any overlay is
+  drawn, the swapchain image is copied into an image of the same size and format. That needs transfer-source
+  usage on the swapchain images, which the swapchain asks for in frame generation mode when the surface allows it.
+- UI: another image of the same size and format, cleared to transparent every frame. The overlays are drawn into
+  it a second time by a variant of the overlay renderer whose blending gives premultiplied colour and accumulated
+  coverage: rgb = src.rgb * src.a + dst.rgb * (1 - src.a), alpha = src.a + dst.a * (1 - src.a). The normal
+  renderer keeps the target's alpha, so it cannot produce coverage.
+- Both are tagged valid until present with the same extent as the presented image (the game area), as the guide
+  asks. `enableUserInterfaceRecomposition` is on, and so is full-screen menu detection, which needs the UI colour
+  and alpha buffer; DLSS-G then pauses over full-screen menus such as the home menu.
+- UI colour and alpha is used rather than the cheaper alpha-only buffer because the overlay renderer writes
+  colour, and because menu detection needs it.
+- The game's own HUD is part of the game image and is still interpolated; it cannot be separated in the present
+  path (section 2).
+- Cost while frame generation runs: one window-sized copy and one clear per frame, and the overlays drawn twice
+  when any is visible. Small next to DLSS-G itself.
+- Overlays drawn in window space over the letterbox bars lie outside the tagged extent; the guide does not say how
+  DLSS-G treats pixels outside it.
+- If the surface cannot give copyable images or the images cannot be allocated, the overlays are interpolated
+  with the game as before, and the log says so.
 
 ## 4. Constraint overrides
 
@@ -533,5 +560,5 @@ round trip (generated literal hashes back to the pinned SHA-256); `pin_streamlin
 the probe report parser (leading noise, wrong SDK, missing end line, out-of-range values, error reports);
 the motion vector shaders on Mesa's lavapipe with `VK/streamline/tests/run_motion_estimation_test.sh` (D27).
 Not tested: the download, Authenticode and Streamline signature checks, the install on Windows, the depth
-surface pick and the passes inside the renderer, and everything in D28 and D31 (Super Resolution and frame
+surface pick and the passes inside the renderer, and everything in D28, D31 and D32 (Super Resolution and frame
 generation need the runtime and an RTX GPU; the code is compile-checked with MinGW and Linux GCC only).

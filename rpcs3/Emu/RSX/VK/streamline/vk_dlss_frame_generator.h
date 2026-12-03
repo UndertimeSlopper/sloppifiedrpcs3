@@ -13,6 +13,7 @@ namespace vk
 	class physical_device;
 	class streamline_runtime;
 	class swapchain_base;
+	class viewable_image;
 
 	// DLSS Frame Generation and Multi Frame Generation (DESIGN.md D31). Streamline generates the extra frames in its
 	// present hook from the presented image and the inputs vk::dlss_frame tagged. This class keeps the DLSS-G
@@ -34,10 +35,17 @@ namespace vk
 		// with a new swapchain.
 		bool swapchain_matches() const;
 
-		// Around every swapchain (re)creation. Suspends DLSS-G and makes the swapchain ignore vsync while frame
-		// generation is wanted.
+		// Around every swapchain (re)creation. Suspends DLSS-G and puts the swapchain into frame generation mode
+		// (no vsync, copyable images) while frame generation is wanted.
 		void before_swapchain_change(swapchain_base& swapchain);
-		void after_swapchain_change(u32 image_count, const size2u& size, VkFormat format);
+		void after_swapchain_change(u32 image_count, const size2u& size, VkFormat format, bool images_readable);
+
+		// RPCS3's overlays (DESIGN.md D32). When ui_wanted() for this frame: capture_hudless() once the game image is
+		// in the swapchain image and before any overlay is drawn, then draw the overlays into prepare_ui()'s image
+		// as well (in VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, swapchain format and size).
+		bool ui_wanted(bool inputs_ready) const;
+		void capture_hudless(const vk::command_buffer& cmd, VkImage swapchain_image, VkImageLayout layout);
+		vk::viewable_image* prepare_ui(const vk::command_buffer& cmd);
 
 		// Last step before the frame is queued for presentation, on the presenting thread. `inputs_ready` when
 		// vk::dlss_frame::prepare() succeeded in this frame, with `input_size` its colour region; `game_area` is where

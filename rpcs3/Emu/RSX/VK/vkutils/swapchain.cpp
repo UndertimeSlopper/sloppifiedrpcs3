@@ -254,12 +254,12 @@ namespace vk
 		VkPresentModeKHR swapchain_present_mode = VK_PRESENT_MODE_FIFO_KHR;
 		std::vector<VkPresentModeKHR> preferred_modes;
 
-		if (m_vsync_disallowed && g_cfg.video.vsync != vsync_mode::off)
+		if (m_frame_generation_mode && g_cfg.video.vsync != vsync_mode::off)
 		{
 			rsx_log.notice("Swapchain: vsync setting ignored while DLSS Frame Generation is on");
 		}
 
-		switch (m_vsync_disallowed ? vsync_mode::off : g_cfg.video.vsync.get())
+		switch (m_frame_generation_mode ? vsync_mode::off : g_cfg.video.vsync.get())
 		{
 		case vsync_mode::off:
 			preferred_modes = { VK_PRESENT_MODE_IMMEDIATE_KHR, VK_PRESENT_MODE_MAILBOX_KHR, VK_PRESENT_MODE_FIFO_RELAXED_KHR };
@@ -320,6 +320,13 @@ namespace vk
 		swap_info.imageColorSpace = m_color_space;
 
 		swap_info.imageUsage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT;
+
+		// DLSS Frame Generation copies the image before RPCS3's overlays are drawn (DESIGN.md D32)
+		m_images_readable = m_frame_generation_mode && (surface_descriptors.supportedUsageFlags & VK_IMAGE_USAGE_TRANSFER_SRC_BIT);
+		if (m_images_readable)
+		{
+			swap_info.imageUsage |= VK_IMAGE_USAGE_TRANSFER_SRC_BIT;
+		}
 		swap_info.preTransform = pre_transform;
 		swap_info.compositeAlpha = VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR;
 		swap_info.imageArrayLayers = 1;
