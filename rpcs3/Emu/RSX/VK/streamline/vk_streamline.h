@@ -55,6 +55,9 @@ namespace vk
 		// After the frame has been queued for presentation
 		void end_frame();
 
+		// Changes at every end_frame(); identifies the frame being built
+		u64 frame_serial() const;
+
 		void extend_instance(VkInstanceCreateInfo& info, std::vector<const char*>& extensions) override;
 		void extend_device(VkPhysicalDevice gpu, VkDeviceCreateInfo& info, std::vector<const char*>& extensions, std::vector<VkDeviceQueueCreateInfo>& queues) override;
 		void on_device_created(VkInstance instance, VkPhysicalDevice gpu, VkDevice device) override;

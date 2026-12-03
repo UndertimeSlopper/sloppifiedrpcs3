@@ -361,7 +361,7 @@ changes and after any failed frame.
 
 Resources and synchronisation:
 - Tags: the display image as input colour with an extent for the source region, an own output image (BGRA8 or
-  RGBA8 UNORM, storage), depth and motion vectors from D27. Colour and output are valid until evaluate. Depth
+  RGBA8 UNORM, storage), depth and motion vectors from D27 (tagged with the constants by D30). Colour and output are valid until evaluate. Depth
   and vectors are valid until present, which is true: they are only rewritten by the next frame's passes. That
   also covers frame generation reading them at present later.
 - Everything is in `GENERAL` while Streamline runs. A full memory barrier goes before and after the evaluate,
@@ -393,6 +393,16 @@ swapchain create, destroy, get images, acquire, device wait idle, Win32 surface 
 without a per-feature split, and says the common plugin's per-frame work, which runs in the present hook, must
 run every frame or Streamline's memory grows across swapchain resizes. So the hooks now apply whenever
 Streamline is active. Without frame generation the proxies pass through to the driver after that work.
+
+### D30. One set of inputs per frame for both features
+Super Resolution and frame generation need the same motion vectors, depth and constants, and Streamline wants
+the common constants set once per frame, as early as possible. `vk::dlss_frame`
+(`VK/streamline/vk_dlss_frame.{h,cpp}`) runs the D27 passes, tags depth and vectors (valid until present) and
+sets the constants the first time either feature asks for them in a frame; later calls in that frame return the
+same result. The renderer owns it, creates it on first use and destroys it before the device. A frame is
+identified by a counter the runtime advances after each queued present. A history reset (region or window area
+size change, motion source change, a failed frame) goes into the next constants that are set, so when the Super
+Resolution pass fails, the following frame starts without history.
 
 ## 4. Constraint overrides
 

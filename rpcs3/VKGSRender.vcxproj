@@ -12,8 +12,10 @@
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="Emu\RSX\VK\upscalers\bilinear_pass.hpp" />
+    <ClInclude Include="Emu\RSX\VK\streamline\vk_dlss_frame.h" />
     <ClInclude Include="Emu\RSX\VK\streamline\vk_dlss_inputs.h" />
     <ClInclude Include="Emu\RSX\VK\streamline\vk_dlss_upscaler.h" />
+    <ClInclude Include="Emu\RSX\VK\streamline\vk_sl_util.h" />
     <ClInclude Include="Emu\RSX\VK\streamline\vk_streamline.h" />
     <ClInclude Include="Emu\RSX\VK\upscalers\fsr_pass.h" />
     <ClInclude Include="Emu\RSX\VK\upscalers\nearest_pass.hpp" />
@@ -78,6 +80,7 @@
     <ClInclude Include="Emu\RSX\VK\VulkanAPI.h" />
   </ItemGroup>
   <ItemGroup>
+    <ClCompile Include="Emu\RSX\VK\streamline\vk_dlss_frame.cpp" />
     <ClCompile Include="Emu\RSX\VK\streamline\vk_dlss_inputs.cpp" />
     <ClCompile Include="Emu\RSX\VK\streamline\vk_dlss_upscaler.cpp" />
     <ClCompile Include="Emu\RSX\VK\streamline\vk_streamline.cpp" />

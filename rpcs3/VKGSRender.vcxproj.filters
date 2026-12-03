@@ -75,6 +75,9 @@
     <ClCompile Include="Emu\RSX\VK\upscalers\fsr1\fsr_pass.cpp">
       <Filter>upscalers\fsr1</Filter>
     </ClCompile>
+    <ClCompile Include="Emu\RSX\VK\streamline\vk_dlss_frame.cpp">
+      <Filter>streamline</Filter>
+    </ClCompile>
     <ClCompile Include="Emu\RSX\VK\streamline\vk_dlss_inputs.cpp">
       <Filter>streamline</Filter>
     </ClCompile>
@@ -174,10 +177,16 @@
     <ClInclude Include="Emu\RSX\VK\vkutils\creation_hooks.h">
       <Filter>vkutils</Filter>
     </ClInclude>
+    <ClInclude Include="Emu\RSX\VK\streamline\vk_dlss_frame.h">
+      <Filter>streamline</Filter>
+    </ClInclude>
     <ClInclude Include="Emu\RSX\VK\streamline\vk_dlss_inputs.h">
       <Filter>streamline</Filter>
     </ClInclude>
     <ClInclude Include="Emu\RSX\VK\streamline\vk_dlss_upscaler.h">
+      <Filter>streamline</Filter>
+    </ClInclude>
+    <ClInclude Include="Emu\RSX\VK\streamline\vk_sl_util.h">
       <Filter>streamline</Filter>
     </ClInclude>
     <ClInclude Include="Emu\RSX\VK\streamline\vk_streamline.h">

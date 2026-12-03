@@ -30,6 +30,7 @@ namespace vk
 	const nvidia_sl::library* streamline_runtime::library() const { return nullptr; }
 	sl::FrameToken* streamline_runtime::frame_token() { return nullptr; }
 	void streamline_runtime::end_frame() {}
+	u64 streamline_runtime::frame_serial() const { return 0; }
 	void streamline_runtime::extend_instance(VkInstanceCreateInfo&, std::vector<const char*>&) {}
 	void streamline_runtime::extend_device(VkPhysicalDevice, VkDeviceCreateInfo&, std::vector<const char*>&, std::vector<VkDeviceQueueCreateInfo>&) {}
 	void streamline_runtime::on_device_created(VkInstance, VkPhysicalDevice, VkDevice) {}
@@ -244,6 +245,7 @@ namespace vk
 		sl::VulkanInfo vk_info{};
 
 		sl::FrameToken* frame = nullptr; // current frame, null between end_frame() and the next frame_token()
+		u64 serial = 0;
 
 		void turn_off(std::string_view why)
 		{
@@ -766,6 +768,12 @@ namespace vk
 	void streamline_runtime::end_frame()
 	{
 		m->frame = nullptr;
+		m->serial++;
+	}
+
+	u64 streamline_runtime::frame_serial() const
+	{
+		return m->serial;
 	}
 
 	bool streamline_runtime::super_resolution_active() const

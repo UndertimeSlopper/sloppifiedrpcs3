@@ -39,6 +39,19 @@ namespace
 	}
 }
 
+vk::dlss_frame& VKGSRender::get_dlss_frame()
+{
+	ensure(m_streamline);
+	if (!m_dlss_frame)
+	{
+		m_dlss_frame = std::make_unique<vk::dlss_frame>(*m_streamline, [this]() -> vk::surface_cache*
+		{
+			return res() ? &res()->surface_cache : nullptr;
+		});
+	}
+	return *m_dlss_frame;
+}
+
 bool VKGSRender::reinitialize_swapchain()
 {
 	m_swapchain_dims.width = m_frame->client_width();
@@ -857,10 +870,7 @@ bool VKGSRender::present_frame(const rsx::display_flip_info_t& info)
 		}
 		else if (m_output_scaling == output_scaling_mode::dlss && m_streamline && m_streamline->super_resolution_active())
 		{
-			m_upscaler = std::make_unique<vk::dlss_upscale_pass>(*m_streamline, [this]() -> vk::surface_cache*
-			{
-				return res() ? &res()->surface_cache : nullptr;
-			});
+			m_upscaler = std::make_unique<vk::dlss_upscale_pass>(*m_streamline, get_dlss_frame());
 		}
 		else
 		{

@@ -864,6 +864,7 @@ VKGSRender::~VKGSRender()
 
 	// Upscaler (references some global resources)
 	m_upscaler.reset();
+	m_dlss_frame.reset();
 
 #ifdef HAVE_OPENXR
 	// No more frames for the headset

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "upscalers/upscaling.h"
+#include "streamline/vk_dlss_frame.h"
 #include "streamline/vk_streamline.h"
 
 #include "vkutils/descriptors.h"
@@ -106,6 +107,10 @@ private:
 	// NVIDIA Streamline, when DLSS is wanted and available. Declared before the instance and the swapchain,
 	// which keep pointers to it, so it is destroyed after them.
 	std::unique_ptr<vk::streamline_runtime> m_streamline;
+
+	// Inputs shared by DLSS Super Resolution and Frame Generation, created on first use (DESIGN.md D30)
+	std::unique_ptr<vk::dlss_frame> m_dlss_frame;
+	vk::dlss_frame& get_dlss_frame();
 
 	std::unique_ptr<vk::swapchain_base> m_swapchain;
 	vk::instance m_instance;

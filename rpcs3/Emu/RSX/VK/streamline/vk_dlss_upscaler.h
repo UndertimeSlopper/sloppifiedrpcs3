@@ -2,24 +2,21 @@
 
 #include "../upscalers/upscaling.h"
 
-#include <functional>
 #include <memory>
 
 namespace vk
 {
+	class dlss_frame;
 	class streamline_runtime;
-	class surface_cache;
 
-	// NVIDIA DLSS Super Resolution as an output upscaler (DESIGN.md D4, D5, D28). Runs the motion vector and depth
-	// passes, tags them with the display image for Streamline and evaluates DLSS into its own output image. Any
-	// frame DLSS cannot process is scaled bilinearly instead, so the picture never stops.
+	// NVIDIA DLSS Super Resolution as an output upscaler (DESIGN.md D4, D5, D28). Prepares the frame's shared inputs
+	// (vk::dlss_frame), tags the display image and its own output image and evaluates DLSS. Any frame DLSS cannot
+	// process is scaled bilinearly instead, so the picture never stops.
 	class dlss_upscale_pass final : public upscaler
 	{
 	public:
-		// `surfaces` returns the current context's surface cache, or null when there is none
-		using surface_cache_getter = std::function<vk::surface_cache*()>;
-
-		dlss_upscale_pass(streamline_runtime& runtime, surface_cache_getter surfaces);
+		// `frame` must outlive the pass
+		dlss_upscale_pass(streamline_runtime& runtime, dlss_frame& frame);
 		~dlss_upscale_pass() override;
 
 		dlss_upscale_pass(const dlss_upscale_pass&) = delete;
