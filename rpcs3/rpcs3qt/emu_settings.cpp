@@ -1119,6 +1119,42 @@ QString emu_settings::GetLocalizedSetting(const QString& original, emu_settings_
 		case output_scaling_mode::nearest: return tr("Nearest", "Output Scaling Mode");
 		case output_scaling_mode::bilinear: return tr("Bilinear", "Output Scaling Mode");
 		case output_scaling_mode::fsr: return tr("FidelityFX Super Resolution 1", "Output Scaling Mode");
+		case output_scaling_mode::dlss: return tr("NVIDIA DLSS Super Resolution", "Output Scaling Mode");
+		}
+		break;
+	case emu_settings_type::DlssPreset:
+		switch (static_cast<dlss_preset>(index))
+		{
+		case dlss_preset::automatic: return tr("Automatic", "DLSS Preset");
+		case dlss_preset::j: return tr("Preset J", "DLSS Preset");
+		case dlss_preset::k: return tr("Preset K", "DLSS Preset");
+		case dlss_preset::l: return tr("Preset L", "DLSS Preset");
+		case dlss_preset::m: return tr("Preset M", "DLSS Preset");
+		}
+		break;
+	case emu_settings_type::DlssFrameGeneration:
+		switch (static_cast<dlss_frame_generation>(index))
+		{
+		case dlss_frame_generation::off: return tr("Off", "DLSS Frame Generation");
+		case dlss_frame_generation::x2: return tr("2x", "DLSS Frame Generation");
+		case dlss_frame_generation::x3: return tr("3x", "DLSS Frame Generation");
+		case dlss_frame_generation::x4: return tr("4x", "DLSS Frame Generation");
+		case dlss_frame_generation::x5: return tr("5x", "DLSS Frame Generation");
+		case dlss_frame_generation::x6: return tr("6x", "DLSS Frame Generation");
+		}
+		break;
+	case emu_settings_type::DlssMotionVectors:
+		switch (static_cast<dlss_motion_source>(index))
+		{
+		case dlss_motion_source::optical_flow: return tr("Optical flow", "DLSS Motion Vectors");
+		case dlss_motion_source::none: return tr("None", "DLSS Motion Vectors");
+		}
+		break;
+	case emu_settings_type::DlssDepthSource:
+		switch (static_cast<dlss_depth_source>(index))
+		{
+		case dlss_depth_source::automatic: return tr("Automatic", "DLSS Depth Source");
+		case dlss_depth_source::none: return tr("None", "DLSS Depth Source");
 		}
 		break;
 	case emu_settings_type::AudioRenderer:

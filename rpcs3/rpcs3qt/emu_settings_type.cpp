@@ -130,6 +130,11 @@ const std::map<emu_settings_type, cfg_location> settings_location =
 	{ emu_settings_type::VulkanAsyncSchedulerDriver,       get_cfg_location(local_cfg.video.vk.asynchronous_scheduler) },
 	{ emu_settings_type::ExclusiveFullscreenMode,          get_cfg_location(local_cfg.video.vk.exclusive_fullscreen_mode) },
 	{ emu_settings_type::UseReBAR,                         get_cfg_location(local_cfg.video.vk.use_rebar_upload_heap) },
+	{ emu_settings_type::DlssPreset,                       get_cfg_location(local_cfg.video.vk.dlss.preset) },
+	{ emu_settings_type::DlssFrameGeneration,              get_cfg_location(local_cfg.video.vk.dlss.frame_generation) },
+	{ emu_settings_type::DlssMotionVectors,                get_cfg_location(local_cfg.video.vk.dlss.motion_vectors) },
+	{ emu_settings_type::DlssDepthSource,                  get_cfg_location(local_cfg.video.vk.dlss.depth_source) },
+	{ emu_settings_type::DlssDepthInverted,                get_cfg_location(local_cfg.video.vk.dlss.depth_inverted) },
 
 	// Performance Overlay
 	{ emu_settings_type::PerfOverlayEnabled,               get_cfg_location(local_cfg.video.perf_overlay.enabled) },

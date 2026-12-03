@@ -200,6 +200,19 @@ struct cfg_root : cfg::node
 			cfg::uint<256, 65536> vram_allocation_limit{ this, "VRAM allocation limit (MB)", 65536, false };
 			cfg::_bool use_rebar_upload_heap{ this, "Use Re-BAR for GPU uploads", false, false };
 
+			// NVIDIA DLSS via Streamline. Super Resolution is selected with Output Scaling Mode. See DESIGN.md.
+			struct node_dlss : cfg::node
+			{
+				node_dlss(cfg::node* _this) : cfg::node(_this, "NVIDIA DLSS") {}
+
+				cfg::_enum<dlss_preset> preset{ this, "Super Resolution Preset", dlss_preset::automatic, true };
+				cfg::_enum<dlss_frame_generation> frame_generation{ this, "Frame Generation", dlss_frame_generation::off, true };
+				cfg::_enum<dlss_motion_source> motion_vectors{ this, "Motion Vectors", dlss_motion_source::optical_flow, true };
+				cfg::_enum<dlss_depth_source> depth_source{ this, "Depth Source", dlss_depth_source::automatic, true };
+				cfg::_bool depth_inverted{ this, "Depth Inverted", false, true };
+
+			} dlss{ this };
+
 		} vk{ this };
 
 		struct node_perf_overlay : cfg::node

@@ -735,6 +735,74 @@ void fmt_class_string<output_scaling_mode>::format(std::string& out, u64 arg)
 		case output_scaling_mode::nearest: return "Nearest";
 		case output_scaling_mode::bilinear: return "Bilinear";
 		case output_scaling_mode::fsr: return "FidelityFX Super Resolution";
+		case output_scaling_mode::dlss: return "NVIDIA DLSS";
+		}
+
+		return unknown;
+	});
+}
+
+template <>
+void fmt_class_string<dlss_preset>::format(std::string& out, u64 arg)
+{
+	format_enum(out, arg, [](dlss_preset value)
+	{
+		switch (value)
+		{
+		case dlss_preset::automatic: return "Automatic";
+		case dlss_preset::j: return "J";
+		case dlss_preset::k: return "K";
+		case dlss_preset::l: return "L";
+		case dlss_preset::m: return "M";
+		}
+
+		return unknown;
+	});
+}
+
+template <>
+void fmt_class_string<dlss_frame_generation>::format(std::string& out, u64 arg)
+{
+	format_enum(out, arg, [](dlss_frame_generation value)
+	{
+		switch (value)
+		{
+		case dlss_frame_generation::off: return "Off";
+		case dlss_frame_generation::x2: return "2x";
+		case dlss_frame_generation::x3: return "3x";
+		case dlss_frame_generation::x4: return "4x";
+		case dlss_frame_generation::x5: return "5x";
+		case dlss_frame_generation::x6: return "6x";
+		}
+
+		return unknown;
+	});
+}
+
+template <>
+void fmt_class_string<dlss_motion_source>::format(std::string& out, u64 arg)
+{
+	format_enum(out, arg, [](dlss_motion_source value)
+	{
+		switch (value)
+		{
+		case dlss_motion_source::optical_flow: return "Optical Flow";
+		case dlss_motion_source::none: return "None";
+		}
+
+		return unknown;
+	});
+}
+
+template <>
+void fmt_class_string<dlss_depth_source>::format(std::string& out, u64 arg)
+{
+	format_enum(out, arg, [](dlss_depth_source value)
+	{
+		switch (value)
+		{
+		case dlss_depth_source::automatic: return "Automatic";
+		case dlss_depth_source::none: return "None";
 		}
 
 		return unknown;

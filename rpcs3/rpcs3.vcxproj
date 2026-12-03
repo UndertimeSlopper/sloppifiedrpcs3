@@ -879,6 +879,7 @@
     <ClCompile Include="rpcs3qt\midi_creator.cpp" />
     <ClCompile Include="rpcs3qt\movie_item.cpp" />
     <ClCompile Include="rpcs3qt\movie_item_base.cpp" />
+    <ClCompile Include="rpcs3qt\nvidia_dlss_settings.cpp" />
     <ClCompile Include="rpcs3qt\osk_dialog_frame.cpp" />
     <ClCompile Include="rpcs3qt\pad_led_settings_dialog.cpp" />
     <ClCompile Include="rpcs3qt\pad_motion_settings_dialog.cpp" />
@@ -1644,6 +1645,7 @@
     <ClInclude Include="rpcs3qt\movie_item.h" />
     <ClInclude Include="rpcs3qt\movie_item_base.h" />
     <ClInclude Include="rpcs3qt\numbered_widget_item.h" />
+    <ClInclude Include="rpcs3qt\nvidia_dlss_settings.h" />
     <CustomBuild Include="rpcs3qt\patch_creator_dialog.h">
       <Message Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">Moc%27ing %(Identity)...</Message>
       <Outputs Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">.\QTGeneratedFiles\$(ConfigurationName)\moc_%(Filename).cpp</Outputs>

@@ -150,6 +150,21 @@ signals only, so it needs no moc entries.
 motion-vector source changes. DLSS's own history rejection and DLSS-G's built-in scene change detection handle
 cuts inside a game.
 
+### D17. Settings layout
+Super Resolution is a value of the existing `Output Scaling Mode` (`NVIDIA DLSS`), so it is mutually exclusive
+with FSR and Nearest by construction, and other renderers already fall through to Bilinear for unknown modes.
+Frame generation is independent of the upscaler and has its own setting. All DLSS options live under
+`Video/Vulkan/NVIDIA DLSS` and are per-game and changeable while a game runs: preset, frame generation (Off, 2x
+to 6x), motion vector source, depth source and a depth-inverted flag. Depth direction is a manual setting
+because nothing in the present path tells which convention a game uses; the wrong value mostly affects
+frame generation and disocclusion handling, not the image when nothing moves.
+
+### D18. The settings group is built in code
+The group box is created in `rpcs3qt/nvidia_dlss_settings.cpp` and inserted below Output Scaling instead of
+being added to `settings_dialog.ui`. The .ui file is large and edited often upstream; keeping it untouched
+avoids merge conflicts in a fork. The DLSS entry in the Output Scaling list and the frame generation
+multipliers above the GPU's limit stay visible but disabled, with the reason as their tooltip.
+
 ## 4. Constraint overrides
 
 | Earlier constraint | Change | Reason |

@@ -357,7 +357,39 @@ enum class output_scaling_mode
 {
 	nearest,
 	bilinear,
-	fsr
+	fsr,
+	dlss, // NVIDIA DLSS Super Resolution, Vulkan on Windows only. Other backends treat it as bilinear.
+};
+
+enum class dlss_preset
+{
+	automatic,
+	j,
+	k,
+	l,
+	m,
+};
+
+enum class dlss_frame_generation
+{
+	off,
+	x2,
+	x3,
+	x4,
+	x5,
+	x6,
+};
+
+enum class dlss_motion_source
+{
+	optical_flow,
+	none,
+};
+
+enum class dlss_depth_source
+{
+	automatic,
+	none,
 };
 
 enum class stereo_render_mode_options

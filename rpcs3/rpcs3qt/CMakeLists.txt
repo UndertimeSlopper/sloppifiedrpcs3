@@ -72,6 +72,7 @@ add_library(rpcs3_ui STATIC
     movie_item.cpp
     movie_item_base.cpp
     music_player_dialog.cpp
+    nvidia_dlss_settings.cpp
     osk_dialog_frame.cpp
     pad_led_settings_dialog.cpp
     pad_motion_settings_dialog.cpp

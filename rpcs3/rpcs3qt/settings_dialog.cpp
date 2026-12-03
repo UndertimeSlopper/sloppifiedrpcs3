@@ -26,6 +26,7 @@
 #include "microphone_creator.h"
 #include "log_level_dialog.h"
 #include "anaglyph_settings_dialog.h"
+#include "nvidia_dlss_settings.h"
 
 #include "Emu/NP/rpcn_countries.h"
 #include "Emu/GameInfo.h"
@@ -880,6 +881,37 @@ settings_dialog::settings_dialog(std::shared_ptr<gui_settings> gui_settings, std
 	connect(ui->renderBox, &QComboBox::currentTextChanged, apply_renderer_specific_options);
 	connect(ui->renderBox, &QComboBox::currentTextChanged, this, apply_fsr_specific_options);
 	connect(ui->outputScalingMode, &QComboBox::currentIndexChanged, this, apply_fsr_specific_options);
+
+	// NVIDIA DLSS (DESIGN.md). The group is created here instead of in the .ui file to keep the fork's diff small.
+	{
+		const auto dlss = std::make_shared<nvidia_dlss_settings>(ui->gpuTabScrollContents);
+		ui->gpuTabLayoutMiddle->insertWidget(ui->gpuTabLayoutMiddle->indexOf(ui->gb_outputScaling) + 1, dlss->group);
+
+		EnhanceComboBox(emu_settings_type::DlssPreset, dlss->preset, tooltips.settings.dlss_preset);
+		EnhanceComboBox(emu_settings_type::DlssFrameGeneration, dlss->frame_generation, tooltips.settings.dlss_frame_generation);
+		EnhanceComboBox(emu_settings_type::DlssMotionVectors, dlss->motion_vectors, tooltips.settings.dlss_motion_vectors);
+		EnhanceComboBox(emu_settings_type::DlssDepthSource, dlss->depth_source, tooltips.settings.dlss_depth_source);
+		EnhanceCheckBox(emu_settings_type::DlssDepthInverted, dlss->depth_inverted, tooltips.settings.dlss_depth_inverted);
+		SubscribeTooltip(dlss->status, tooltips.settings.dlss_status);
+
+		const auto update_dlss = [this, r_creator, dlss]()
+		{
+			const int scaling_index = ui->outputScalingMode->currentIndex();
+
+			nvidia_dlss_settings::context ctx{};
+			ctx.is_vulkan = ui->renderBox->currentText() == r_creator->Vulkan.name;
+			ctx.dlss_selected = scaling_index >= 0 && static_cast<output_scaling_mode>(get_data(ui->outputScalingMode, scaling_index).second) == output_scaling_mode::dlss;
+			ctx.adapter = ui->graphicsAdapterBox->currentText();
+
+			const nvidia_dlss_settings::state st = dlss->update(ctx);
+			nvidia_dlss_settings::set_combo_item_enabled(ui->outputScalingMode, find_item(ui->outputScalingMode, static_cast<int>(output_scaling_mode::dlss)), st.sr_available, st.reason);
+		};
+
+		update_dlss();
+		connect(ui->renderBox, &QComboBox::currentTextChanged, this, update_dlss);
+		connect(ui->graphicsAdapterBox, &QComboBox::currentTextChanged, this, update_dlss);
+		connect(ui->outputScalingMode, &QComboBox::currentIndexChanged, this, update_dlss);
+	}
 
 	//                      _ _         _______    _
 	//       /\            | (_)       |__   __|  | |
