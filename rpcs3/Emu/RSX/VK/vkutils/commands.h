@@ -75,9 +75,11 @@ namespace vk
 		mutable std::array<VkDescriptorSet, 2> m_bound_descriptor_sets {{ VK_NULL_HANDLE }};
 		mutable std::array<VkPipeline, 2> m_bound_pipelines{{ VK_NULL_HANDLE }};
 
-		void clear_state_cache();
-
 	public:
+		// Forget the cached pipeline and descriptor bindings, e.g. after code outside this wrapper (NVIDIA
+		// Streamline) recorded its own bindings into the buffer.
+		void clear_state_cache() const;
+
 		enum access_type_hint
 		{
 			flush_only, // Only to be submitted/opened/closed via command flush

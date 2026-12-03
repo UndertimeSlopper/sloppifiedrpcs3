@@ -11,6 +11,7 @@
 #include "upscalers/bilinear_pass.hpp"
 #include "upscalers/fsr_pass.h"
 #include "upscalers/nearest_pass.hpp"
+#include "streamline/vk_dlss_upscaler.h"
 #include "util/asm.hpp"
 #include "util/video_provider.h"
 
@@ -854,6 +855,13 @@ bool VKGSRender::present_frame(const rsx::display_flip_info_t& info)
 		{
 			m_upscaler = std::make_unique<vk::fsr_upscale_pass>();
 		}
+		else if (m_output_scaling == output_scaling_mode::dlss && m_streamline && m_streamline->super_resolution_active())
+		{
+			m_upscaler = std::make_unique<vk::dlss_upscale_pass>(*m_streamline, [this]() -> vk::surface_cache*
+			{
+				return res() ? &res()->surface_cache : nullptr;
+			});
+		}
 		else
 		{
 			m_upscaler = std::make_unique<vk::bilinear_upscale_pass>();
@@ -869,7 +877,7 @@ bool VKGSRender::present_frame(const rsx::display_flip_info_t& info)
 			if (image_to_flip) calibration_src.push_back(image_to_flip);
 			if (image_to_flip2) calibration_src.push_back(image_to_flip2);
 
-			if (m_output_scaling == output_scaling_mode::fsr && !avconfig.stereo_enabled) // 3D will be implemented later
+			if ((m_output_scaling == output_scaling_mode::fsr || m_output_scaling == output_scaling_mode::dlss) && !avconfig.stereo_enabled) // 3D will be implemented later
 			{
 				// Run upscaling pass before the rest of the output effects pipeline
 				// This can be done with all upscalers but we already get bilinear upscaling for free if we just out the filters directly
@@ -1020,6 +1028,11 @@ bool VKGSRender::present_frame(const rsx::display_flip_info_t& info)
 	}
 
 	queue_swap_request();
+
+	if (m_streamline)
+	{
+		m_streamline->end_frame();
+	}
 
 	m_ctx->stats.flip_time = m_profiler.duration();
 

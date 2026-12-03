@@ -78,6 +78,9 @@
     <ClCompile Include="Emu\RSX\VK\streamline\vk_dlss_inputs.cpp">
       <Filter>streamline</Filter>
     </ClCompile>
+    <ClCompile Include="Emu\RSX\VK\streamline\vk_dlss_upscaler.cpp">
+      <Filter>streamline</Filter>
+    </ClCompile>
     <ClCompile Include="Emu\RSX\VK\streamline\vk_streamline.cpp">
       <Filter>streamline</Filter>
     </ClCompile>
@@ -172,6 +175,9 @@
       <Filter>vkutils</Filter>
     </ClInclude>
     <ClInclude Include="Emu\RSX\VK\streamline\vk_dlss_inputs.h">
+      <Filter>streamline</Filter>
+    </ClInclude>
+    <ClInclude Include="Emu\RSX\VK\streamline\vk_dlss_upscaler.h">
       <Filter>streamline</Filter>
     </ClInclude>
     <ClInclude Include="Emu\RSX\VK\streamline\vk_streamline.h">

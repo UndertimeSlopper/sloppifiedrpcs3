@@ -4,6 +4,16 @@
 
 #include <memory>
 
+namespace nvidia_sl
+{
+	class library;
+}
+
+namespace sl
+{
+	struct FrameToken;
+}
+
 namespace vk
 {
 	class physical_device;
@@ -35,6 +45,15 @@ namespace vk
 		// Valid once the device exists
 		bool super_resolution_active() const;
 		bool frame_generation_active() const;
+
+		// Per frame (DESIGN.md D28). Null unless Streamline is active on the device.
+		const nvidia_sl::library* library() const;
+
+		// Token of the frame being built: a new one on the first call after end_frame()
+		sl::FrameToken* frame_token();
+
+		// After the frame has been queued for presentation
+		void end_frame();
 
 		void extend_instance(VkInstanceCreateInfo& info, std::vector<const char*>& extensions) override;
 		void extend_device(VkPhysicalDevice gpu, VkDeviceCreateInfo& info, std::vector<const char*>& extensions, std::vector<VkDeviceQueueCreateInfo>& queues) override;

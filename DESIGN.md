@@ -335,6 +335,57 @@ Depth (`vk::scene_depth`, `vk::surface_cache::find_scene_depth`):
   flips without rebinding them would keep an old tag, its depth would not qualify, and DLSS would get the
   constant.
 
+### D28. DLSS Super Resolution in the present path
+Code: `VK/streamline/vk_dlss_upscaler.{h,cpp}`, a `vk::upscaler` like the FSR and bilinear passes. Output Scaling
+set to DLSS creates it when the Streamline runtime reports Super Resolution active; otherwise the bilinear pass
+is created, as for any unavailable option. Both present branches use it: the direct blit, and the calibration
+pass (gamma, limited range) which takes the DLSS output as its source the way it takes FSR's. Stereo output
+keeps skipping the upscaler, and the pass ignores a right-view call, because DLSS history belongs to one view.
+
+Mode choice (D4 in detail):
+- Output per axis is the window area clamped to [input, 3 x input]. Anything beyond is a linear stretch by the
+  existing blit, mirroring preserved.
+- The geometric mean of the two axis ratios is compared with the nominal scale of each mode (Quality 1.5,
+  Balanced 1/0.58, Performance 2, Ultra Performance 3). Below sqrt(1.5) it is DLAA at input size.
+- Modes are tried nearest first (log distance); the first whose `slDLSSGetOptimalSettings` render range accepts
+  the input size wins. If the range is reported as zero, only the optimal size is accepted. If no mode accepts,
+  DLAA. The ratio of an RSX surface to the window rarely matches a mode exactly, so the range check matters more
+  than the nominal scale.
+- The choice is redone when the input or window size changes, with a history reset.
+
+Constants: there is no camera (D1, D2). All matrices are identity, jitter is zero, `mvecScale` is the
+reciprocal input size, `cameraMotionIncluded` is true because the vectors hold all motion, `motionVectors3D`
+false, `depthInverted` from the setting. Near, far, FOV and the camera vectors are placeholders; none of the
+inputs relate to them. `reset` is set on the first frame, on a size change, when the motion source setting
+changes and after any failed frame.
+
+Resources and synchronisation:
+- Tags: the display image as input colour with an extent for the source region, an own output image (BGRA8 or
+  RGBA8 UNORM, storage), depth and motion vectors from D27. Colour and output are valid until evaluate. Depth
+  and vectors are valid until present, which is true: they are only rewritten by the next frame's passes. That
+  also covers frame generation reading them at present later.
+- Everything is in `GENERAL` while Streamline runs. A full memory barrier goes before and after the evaluate,
+  since RPCS3 does not know which stages Streamline uses. Once per frame, this costs little.
+- `colorBuffersHDR` is false: display buffers hold display-encoded values.
+- Streamline binds its own pipelines and descriptor sets in RPCS3's command buffer, so the command buffer's
+  bind cache is cleared after the evaluate (`command_buffer::clear_state_cache`, now public).
+- `slDLSSSetOptions` is called only when the options change. The preset setting is written to every mode slot;
+  Automatic is `eDefault`, which gives the D5 defaults.
+
+Frame token: one per presented frame, taken from `slGetNewFrameToken` on first use and dropped after the swap
+request is queued. Reflex markers (C7b) will take it earlier in the frame.
+
+Surface cache access: RPCS3 keeps the surface cache per RSX context, and the context can be absent. The pass
+gets a function that returns the current cache or null; null means constant depth.
+
+Failure handling: a frame DLSS cannot process (image allocation, zero-sized region, a Streamline error) is
+scaled bilinearly and the next frame resets history. After three Streamline errors in a row the pass stops
+calling Streamline until it is recreated (window resize, swapchain re-init or a scaling mode change).
+Destruction waits for the device to go idle and then calls `slFreeResources` for the viewport, since submitted
+frames may still use DLSS resources.
+
+Not measured: GPU time of DLSS plus the D27 passes, and image quality on real content.
+
 ## 4. Constraint overrides
 
 | Earlier constraint | Change | Reason |
@@ -398,4 +449,5 @@ round trip (generated literal hashes back to the pinned SHA-256); `pin_streamlin
 the probe report parser (leading noise, wrong SDK, missing end line, out-of-range values, error reports);
 the motion vector shaders on Mesa's lavapipe with `VK/streamline/tests/run_motion_estimation_test.sh` (D27).
 Not tested: the download, Authenticode and Streamline signature checks, the install on Windows, the depth
-surface pick and the passes inside the renderer.
+surface pick and the passes inside the renderer, and everything in D28 (Super Resolution needs the runtime
+and an RTX GPU; the code is compile-checked with MinGW and Linux GCC only).

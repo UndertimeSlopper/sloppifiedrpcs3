@@ -83,7 +83,7 @@ namespace vk
 		// `since_tag` is the shared tag taken at the previous flip; only depth surfaces written after it qualify.
 		// `region_size` is the colour input size. `far_value` fills the image when no surface is used.
 		// Returns an R32F image of region size in VK_IMAGE_LAYOUT_GENERAL, or null if it cannot be allocated.
-		vk::viewable_image* run(vk::command_buffer& cmd, vk::surface_cache& surfaces, u64 since_tag, const size2u& region_size,
+		vk::viewable_image* run(const vk::command_buffer& cmd, vk::surface_cache* surfaces, u64 since_tag, const size2u& region_size,
 			bool use_surfaces, f32 far_value);
 
 		// Whether the last run found a surface

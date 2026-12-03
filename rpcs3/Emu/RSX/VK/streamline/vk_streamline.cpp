@@ -27,6 +27,9 @@ namespace vk
 	void streamline_runtime::select_adapter(const physical_device&) {}
 	bool streamline_runtime::super_resolution_active() const { return false; }
 	bool streamline_runtime::frame_generation_active() const { return false; }
+	const nvidia_sl::library* streamline_runtime::library() const { return nullptr; }
+	sl::FrameToken* streamline_runtime::frame_token() { return nullptr; }
+	void streamline_runtime::end_frame() {}
 	void streamline_runtime::extend_instance(VkInstanceCreateInfo&, std::vector<const char*>&) {}
 	void streamline_runtime::extend_device(VkPhysicalDevice, VkDeviceCreateInfo&, std::vector<const char*>&, std::vector<VkDeviceQueueCreateInfo>&) {}
 	void streamline_runtime::on_device_created(VkInstance, VkPhysicalDevice, VkDevice) {}
@@ -239,6 +242,8 @@ namespace vk
 		std::array<float, 64> priorities{};
 		sl::VulkanInfo vk_info{};
 
+		sl::FrameToken* frame = nullptr; // current frame, null between end_frame() and the next frame_token()
+
 		void turn_off(std::string_view why)
 		{
 			if (state != stage::off)
@@ -249,6 +254,7 @@ namespace vk
 			state = stage::off;
 			super_resolution = false;
 			frame_generation = false;
+			frame = nullptr;
 			lib.reset(); // slShutdown; never called while Streamline's entry points are in use
 		}
 
@@ -725,8 +731,40 @@ namespace vk
 			m->state = impl::stage::off;
 			m->super_resolution = false;
 			m->frame_generation = false;
+			m->frame = nullptr;
 			m->lib.reset();
 		}
+	}
+
+	const nvidia_sl::library* streamline_runtime::library() const
+	{
+		return m->state == impl::stage::active ? m->lib.get() : nullptr;
+	}
+
+	sl::FrameToken* streamline_runtime::frame_token()
+	{
+		if (m->state != impl::stage::active)
+		{
+			return nullptr;
+		}
+
+		if (!m->frame)
+		{
+			sl::FrameToken* token = nullptr;
+			if (const sl::Result r = m->lib->api().get_new_frame_token(token, nullptr); r != sl::Result::eOk || !token)
+			{
+				sl_log.error("slGetNewFrameToken failed: %s", nvidia_sl::result_name(r));
+				return nullptr;
+			}
+			m->frame = token;
+		}
+
+		return m->frame;
+	}
+
+	void streamline_runtime::end_frame()
+	{
+		m->frame = nullptr;
 	}
 
 	bool streamline_runtime::super_resolution_active() const

@@ -545,7 +545,7 @@ namespace vk
 	scene_depth::scene_depth() = default;
 	scene_depth::~scene_depth() = default;
 
-	vk::viewable_image* scene_depth::run(vk::command_buffer& cmd, vk::surface_cache& surfaces, u64 since_tag, const size2u& region_size,
+	vk::viewable_image* scene_depth::run(const vk::command_buffer& cmd, vk::surface_cache* surfaces, u64 since_tag, const size2u& region_size,
 		bool use_surfaces, f32 far_value)
 	{
 		if (!region_size.width || !region_size.height)
@@ -571,7 +571,7 @@ namespace vk
 			}
 		}
 
-		vk::viewable_image* source = use_surfaces ? surfaces.find_scene_depth(since_tag, region_size.width, region_size.height) : nullptr;
+		vk::viewable_image* source = (use_surfaces && surfaces) ? surfaces->find_scene_depth(since_tag, region_size.width, region_size.height) : nullptr;
 		m_found = !!source;
 
 		vk::insert_global_memory_barrier(cmd,

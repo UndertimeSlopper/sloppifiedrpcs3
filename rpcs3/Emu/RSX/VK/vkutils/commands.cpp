@@ -77,7 +77,7 @@ namespace vk
 		CHECK_RESULT(vkResetCommandBuffer(commands, 0));
 	}
 
-	void command_buffer::clear_state_cache()
+	void command_buffer::clear_state_cache() const
 	{
 		m_bound_pipelines[0] = VK_NULL_HANDLE;
 		m_bound_pipelines[1] = VK_NULL_HANDLE;

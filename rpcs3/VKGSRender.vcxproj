@@ -13,6 +13,7 @@
   <ItemGroup>
     <ClInclude Include="Emu\RSX\VK\upscalers\bilinear_pass.hpp" />
     <ClInclude Include="Emu\RSX\VK\streamline\vk_dlss_inputs.h" />
+    <ClInclude Include="Emu\RSX\VK\streamline\vk_dlss_upscaler.h" />
     <ClInclude Include="Emu\RSX\VK\streamline\vk_streamline.h" />
     <ClInclude Include="Emu\RSX\VK\upscalers\fsr_pass.h" />
     <ClInclude Include="Emu\RSX\VK\upscalers\nearest_pass.hpp" />
@@ -78,6 +79,7 @@
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="Emu\RSX\VK\streamline\vk_dlss_inputs.cpp" />
+    <ClCompile Include="Emu\RSX\VK\streamline\vk_dlss_upscaler.cpp" />
     <ClCompile Include="Emu\RSX\VK\streamline\vk_streamline.cpp" />
     <ClCompile Include="Emu\RSX\VK\upscalers\fsr1\fsr_pass.cpp" />
     <ClCompile Include="Emu\RSX\VK\VKAsyncScheduler.cpp" />
