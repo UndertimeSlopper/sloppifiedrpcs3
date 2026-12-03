@@ -177,7 +177,7 @@ if(WIN32)
         Audio/XAudio2/xaudio2_enumerator.cpp
     )
     target_compile_definitions(rpcs3_emu PRIVATE UNICODE _UNICODE _WIN32_WINNT=0x0A00)
-    target_link_libraries(rpcs3_emu PRIVATE pdh bcrypt dbghelp)
+    target_link_libraries(rpcs3_emu PRIVATE pdh bcrypt dbghelp wintrust crypt32)
 endif()
 
 # Cell
@@ -597,6 +597,9 @@ target_sources(rpcs3_emu PRIVATE
     RSX/RSXTexture.cpp
     RSX/RSXThread.cpp
     RSX/RSXZCULL.cpp
+    RSX/Streamline/sl_components.cpp
+    RSX/Streamline/sl_verify.cpp
+    RSX/Streamline/sl_zip.cpp
     RSX/rsx_methods.cpp
     RSX/rsx_vertex_data.cpp
     RSX/Utils/rsx_utils.cpp

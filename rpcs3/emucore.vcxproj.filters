@@ -130,6 +130,9 @@
     <Filter Include="Emu\GPU\RSX\Utils">
       <UniqueIdentifier>{0e218fca-53a6-4066-a412-4e0659d6ff0b}</UniqueIdentifier>
     </Filter>
+    <Filter Include="Emu\GPU\RSX\Streamline">
+      <UniqueIdentifier>{6f1d3c2a-8e4b-4d71-9a0c-5b2e7f3d1c84}</UniqueIdentifier>
+    </Filter>
     <Filter Include="Emu\GPU\RSX\Overlays\Trophies">
       <UniqueIdentifier>{caf84300-5c45-4340-bd9a-8ac859409351}</UniqueIdentifier>
     </Filter>
@@ -1353,6 +1356,15 @@
     </ClCompile>
     <ClCompile Include="Emu\RSX\RSXZCULL.cpp">
       <Filter>Emu\GPU\RSX\Host Mini-Driver</Filter>
+    </ClCompile>
+    <ClCompile Include="Emu\RSX\Streamline\sl_components.cpp">
+      <Filter>Emu\GPU\RSX\Streamline</Filter>
+    </ClCompile>
+    <ClCompile Include="Emu\RSX\Streamline\sl_verify.cpp">
+      <Filter>Emu\GPU\RSX\Streamline</Filter>
+    </ClCompile>
+    <ClCompile Include="Emu\RSX\Streamline\sl_zip.cpp">
+      <Filter>Emu\GPU\RSX\Streamline</Filter>
     </ClCompile>
     <ClCompile Include="Emu\RSX\RSXFIFO.cpp">
       <Filter>Emu\GPU\RSX\Host Mini-Driver</Filter>
@@ -2891,6 +2903,18 @@
     </ClInclude>
     <ClInclude Include="Emu\RSX\RSXZCULL.h">
       <Filter>Emu\GPU\RSX\Host Mini-Driver</Filter>
+    </ClInclude>
+    <ClInclude Include="Emu\RSX\Streamline\sl_components.h">
+      <Filter>Emu\GPU\RSX\Streamline</Filter>
+    </ClInclude>
+    <ClInclude Include="Emu\RSX\Streamline\sl_pins.h">
+      <Filter>Emu\GPU\RSX\Streamline</Filter>
+    </ClInclude>
+    <ClInclude Include="Emu\RSX\Streamline\sl_verify.h">
+      <Filter>Emu\GPU\RSX\Streamline</Filter>
+    </ClInclude>
+    <ClInclude Include="Emu\RSX\Streamline\sl_zip.h">
+      <Filter>Emu\GPU\RSX\Streamline</Filter>
     </ClInclude>
     <ClInclude Include="Emu\RSX\RSXFIFO.h">
       <Filter>Emu\GPU\RSX\Host Mini-Driver</Filter>

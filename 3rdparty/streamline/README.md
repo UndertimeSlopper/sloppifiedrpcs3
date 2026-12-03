@@ -22,4 +22,5 @@ user accepts NVIDIA's license and the files pass SHA-256 and Authenticode
 checks. See `DESIGN.md` at the repository root.
 
 To update: copy the same file list from a new Streamline release tag, then
-update the pins in `rpcs3/Emu/RSX/VK/streamline/sl_pins.h` and this file.
+update the pins in `rpcs3/Emu/RSX/Streamline/sl_pins.h` (scripts/nvidia/pin_streamline.py
+fills the per-file hashes) and this file.
